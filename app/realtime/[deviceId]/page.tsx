@@ -11,8 +11,6 @@ import {
   Activity,
   Zap,
   Gauge,
-  Plus,
-  Receipt,
 } from "lucide-react";
 
 import Sidebar from "@/components/layout/Sidebar";
@@ -124,7 +122,7 @@ export default function PSDetailPage({
 
   const [restoringSession, setRestoringSession] = useState(true);
 
-  const [completingSession, setCompletingSession] = useState(false);
+  const [, setCompletingSession] = useState(false);
 
   const [preparing, setPreparing] = useState<PreparingSession | null>(null);
 
@@ -639,6 +637,75 @@ export default function PSDetailPage({
      2. Kirim STOP ke BARDI/Tuya sebagai best-effort background.
   ======================================================= */
 
+  /* =======================================================
+     COMPLETE SESSION
+  ======================================================= */
+
+  async function completeSession(sessionId: string) {
+    if (completingRef.current) {
+      return null;
+    }
+
+    completingRef.current = true;
+    setCompletingSession(true);
+
+    try {
+      const user = auth.currentUser;
+
+      if (!user) {
+        throw new Error("User belum login");
+      }
+
+      const idToken = await user.getIdToken();
+
+      const response = await fetch(`/api/sessions/${sessionId}/complete`, {
+        method: "PATCH",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          deviceId: rawDeviceId,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Gagal complete session");
+      }
+
+      /*
+       * Firebase sudah menjadi source of truth. Begitu COMPLETE sukses,
+       * UI billing langsung ditutup tanpa menunggu round-trip Tuya.
+       */
+      if (data.shutdown) {
+        setShutdownMode(data.shutdown as ShutdownSession);
+      }
+
+      sessionRef.current = null;
+      expiryStopRef.current = false;
+      setSession(null);
+      setSessionPackages([]);
+      setLiveCountdown(0);
+      countdownRef.current = 0;
+
+      return data;
+    } catch (error) {
+      console.error("COMPLETE SESSION ERROR:", error);
+
+      setError(
+        error instanceof Error ? error.message : "Gagal complete session",
+      );
+
+      throw error;
+    } finally {
+      completingRef.current = false;
+      setCompletingSession(false);
+    }
+  }
+
   async function handleExpiredSession(sessionId: string) {
     if (expiryStopRef.current || completingRef.current) {
       return;
@@ -776,75 +843,6 @@ export default function PSDetailPage({
   }, [deviceState?.switch]);
 
   /* =======================================================
-     COMPLETE SESSION
-  ======================================================= */
-
-  async function completeSession(sessionId: string) {
-    if (completingRef.current) {
-      return null;
-    }
-
-    completingRef.current = true;
-    setCompletingSession(true);
-
-    try {
-      const user = auth.currentUser;
-
-      if (!user) {
-        throw new Error("User belum login");
-      }
-
-      const idToken = await user.getIdToken();
-
-      const response = await fetch(`/api/sessions/${sessionId}/complete`, {
-        method: "PATCH",
-        cache: "no-store",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          deviceId: rawDeviceId,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || "Gagal complete session");
-      }
-
-      /*
-       * Firebase sudah menjadi source of truth. Begitu COMPLETE sukses,
-       * UI billing langsung ditutup tanpa menunggu round-trip Tuya.
-       */
-      if (data.shutdown) {
-        setShutdownMode(data.shutdown as ShutdownSession);
-      }
-
-      sessionRef.current = null;
-      expiryStopRef.current = false;
-      setSession(null);
-      setSessionPackages([]);
-      setLiveCountdown(0);
-      countdownRef.current = 0;
-
-      return data;
-    } catch (error) {
-      console.error("COMPLETE SESSION ERROR:", error);
-
-      setError(
-        error instanceof Error ? error.message : "Gagal complete session",
-      );
-
-      throw error;
-    } finally {
-      completingRef.current = false;
-      setCompletingSession(false);
-    }
-  }
-
-  /* =======================================================
      CREATE SESSION
   ======================================================= */
 
@@ -944,6 +942,7 @@ export default function PSDetailPage({
      SHUTDOWN MODE CONTROL
   ======================================================= */
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- legacy device control retained for compatibility
   async function startOperationalShutdownMode() {
     if (!rawDeviceId || shutdownMode?.status !== "SHUTDOWN_PENDING") {
       return;
@@ -1037,6 +1036,7 @@ export default function PSDetailPage({
     }
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- legacy device control retained for compatibility
   async function retryShutdownMonitorOn() {
     if (!rawDeviceId || shutdownMode?.status !== "SHUTDOWN_ACTIVE") {
       return;
@@ -1145,6 +1145,7 @@ export default function PSDetailPage({
     throw new Error(lastMessage);
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- legacy device control retained for compatibility
   async function finishOperationalShutdownMode() {
     if (!rawDeviceId || shutdownMode?.status !== "SHUTDOWN_ACTIVE") {
       return;
@@ -1238,6 +1239,7 @@ export default function PSDetailPage({
      CONTROL DEVICE
   ======================================================= */
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- legacy device control retained for compatibility
   async function controlDevice(
     action: "ON" | "OFF" | "TIMER" | "ADD_TIME" | "STOP",
     durationMinutes?: number,
@@ -1644,7 +1646,6 @@ export default function PSDetailPage({
 
   const totalMinutes = session?.totalMinutes ?? 0;
 
-  const deviceControlDisabled = controlLoading || loading || isOffline;
 
   const preparingRisk = getPreparingRisk(
     preparing?.startedAt ?? null,
@@ -1675,7 +1676,7 @@ export default function PSDetailPage({
   ======================================================= */
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 noir-unified-v14">
       <Sidebar
         collapsed={collapsed}
         onToggle={() => setCollapsed((prev) => !prev)}
@@ -1910,24 +1911,9 @@ export default function PSDetailPage({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={
-                    isOn
-                      ? finishOperationalShutdownMode
-                      : retryShutdownMonitorOn
-                  }
-                  disabled={controlLoading || isOffline}
-                  className="shrink-0 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {controlLoading
-                    ? isOn
-                      ? "Mematikan Monitor..."
-                      : "Menyalakan Monitor..."
-                    : isOn
-                      ? "SELESAI SHUTDOWN"
-                      : "NYALAKAN MONITOR"}
-                </button>
+                <div className="shrink-0 rounded-xl border border-violet-200 bg-white px-4 py-3 text-xs font-medium text-violet-700">
+                  Status monitoring saja — kontrol shutdown tidak tersedia di Realtime.
+                </div>
               </div>
             </div>
           )}
@@ -1989,310 +1975,57 @@ export default function PSDetailPage({
             </div>
           )}
 
-          {/* RENTAL CONTROL */}
-
+          {/* NOIR REALTIME DETAIL ONLY V3 — VIEW ONLY */}
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Rental Control
-            </h2>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">Detail Rental</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Realtime hanya untuk melihat status dan informasi sesi. Kontrol rental tidak tersedia di halaman ini.
+                </p>
+              </div>
+              <span className="self-start rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                VIEW ONLY
+              </span>
+            </div>
 
-            <p className="mt-1 text-sm text-slate-500">
-              Control BARDI Smart Plug untuk sesi rental
-            </p>
+            {restoringSession ? (
+              <div className="mt-5 rounded-xl bg-blue-50 p-4 text-sm text-blue-700">
+                Memuat informasi sesi...
+              </div>
+            ) : (
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <RealtimeValue label="Status Sesi" value={sessionActive ? "ACTIVE" : "NO ACTIVE SESSION"} />
+                <RealtimeValue label="Sisa Waktu" value={formatCountdown(liveCountdown)} />
+                <RealtimeValue label="Durasi Rental" value={formatMinutes(totalMinutes)} />
+                <RealtimeValue label="Total Billing" value={`Rp${totalBilling.toLocaleString("id-ID")}`} />
+              </div>
+            )}
 
-            <div className="mt-6 space-y-6">
-              {/* RESTORING */}
-
-              {restoringSession && (
-                <div className="rounded-xl bg-blue-50 p-5 text-sm text-blue-700">
-                  Mengecek session aktif...
+            {sessionActive && sessionPackages.length > 0 && (
+              <div className="mt-6 rounded-xl border border-slate-200">
+                <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-700">
+                  Riwayat Paket Sesi
                 </div>
-              )}
-
-              {/* OFFLINE */}
-
-              {!restoringSession &&
-                isOffline &&
-                preferences.showOfflineWarning && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-                    <p className="text-sm font-semibold text-amber-800">
-                      DEVICE OFFLINE
-                    </p>
-
-                    <p className="mt-1 text-xs text-amber-700">
-                      {deviceId} tidak dapat dihubungi. Periksa listrik dan
-                      koneksi Wi-Fi BARDI Smart Plug.
-                    </p>
-                  </div>
-                )}
-
-              {/* OFF */}
-
-              {!restoringSession &&
-                !isOffline &&
-                !isOn &&
-                !sessionActive &&
-                !shutdownMode && (
-                  <div>
-                    <div className="mb-4 rounded-xl bg-slate-50 p-5">
-                      <p className="text-sm font-semibold text-slate-700">
-                        PS OFF
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500">
-                        Nyalakan monitor untuk persiapan rental. Setelah siap,
-                        pilih paket untuk memulai billing.
-                      </p>
-                    </div>
-
-                    <button
-                      onClick={() => controlDevice("ON")}
-                      disabled={deviceControlDisabled}
-                      className="w-full rounded-xl bg-blue-600 px-5 py-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isOffline
-                        ? "DEVICE OFFLINE"
-                        : controlLoading
-                          ? "Turning On..."
-                          : "SIAPKAN RENTAL"}
-                    </button>
-                  </div>
-                )}
-
-              {/* SHUTDOWN PENDING — PERSISTENT */}
-
-              {!restoringSession &&
-                !sessionActive &&
-                !preparing &&
-                shutdownMode?.status === "SHUTDOWN_PENDING" && (
-                  <div className="rounded-xl border border-violet-200 bg-violet-50 p-5">
-                    <p className="text-sm font-semibold text-violet-700">
-                      Rental selesai — PS4 belum dikonfirmasi shutdown
-                    </p>
-
-                    <p className="mt-1 text-xs leading-5 text-violet-600">
-                      Status ini disimpan di Firebase. Refresh, logout/login,
-                      atau pindah halaman tidak akan menghilangkan opsi shutdown.
-                      Shutdown Mode tidak membuat billing dan tidak dihitung
-                      sebagai PREPARING.
-                    </p>
-
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={startOperationalShutdownMode}
-                        disabled={controlLoading || isOffline}
-                        className="w-full rounded-xl bg-violet-600 px-5 py-4 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isOffline
-                          ? "DEVICE OFFLINE"
-                          : controlLoading
-                            ? "Menyalakan Monitor..."
-                            : "SHUTDOWN MODE"}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => controlDevice("ON")}
-                        disabled={deviceControlDisabled}
-                        className="w-full rounded-xl border border-blue-200 bg-white px-5 py-4 text-sm font-semibold text-blue-700 transition hover:border-blue-400 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {controlLoading
-                          ? "Menyiapkan..."
-                          : "SIAPKAN RENTAL BERIKUTNYA"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-              {/* ON NO SESSION */}
-
-              {!restoringSession &&
-                isOn &&
-                !sessionActive &&
-                shutdownMode?.status !== "SHUTDOWN_ACTIVE" && (
-                <div>
-                  <div className="mb-4 rounded-xl bg-blue-50 p-5">
-                    <p className="text-sm font-semibold text-blue-700">
-                      PS SIAP DIGUNAKAN
-                    </p>
-
-                    <p className="mt-1 text-xs text-blue-600">
-                      Pilih paket untuk memulai sesi rental.
-                    </p>
-                  </div>
-
-                  <p className="mb-3 text-sm font-semibold text-slate-700">
-                    Pilih Paket
-                  </p>
-
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    {PACKAGES.map((pkg) => (
-                      <button
-                        key={pkg.id}
-                        onClick={() =>
-                          controlDevice("TIMER", pkg.durationMinutes)
-                        }
-                        disabled={deviceControlDisabled}
-                        className="rounded-xl border border-slate-200 bg-white p-4 text-left hover:border-blue-400 hover:bg-blue-50 disabled:opacity-50"
-                      >
-                        <p className="text-sm font-bold text-slate-900">
-                          {pkg.name}
-                        </p>
-
-                        <p className="mt-1 text-sm font-semibold text-blue-600">
-                          Rp
-                          {pkg.price.toLocaleString("id-ID")}
-                        </p>
-
-                        {pkg.saving > 0 && (
-                          <p className="mt-1 text-xs text-emerald-600">
-                            Hemat Rp
-                            {pkg.saving.toLocaleString("id-ID")}
-                          </p>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* ACTIVE SESSION */}
-
-              {sessionActive && (
-                <>
-                  {/* RUNNING */}
-
-                  <div className="rounded-xl bg-emerald-50 p-5">
-                    <div className="flex items-center justify-between">
+                <div className="divide-y divide-slate-100">
+                  {sessionPackages.map((pkg, index) => (
+                    <div key={pkg.id} className="flex items-center justify-between gap-4 px-4 py-3">
                       <div>
-                        <p className="text-xs font-medium uppercase tracking-wider text-emerald-600">
-                          {isOffline ? "PS OFFLINE" : "PS RUNNING"}
+                        <p className="text-sm font-medium text-slate-800">
+                          {index === 0 ? "Paket Awal" : "Tambah Waktu"} — {pkg.name}
                         </p>
-
-                        <p className="mt-2 text-3xl font-bold text-emerald-700">
-                          {formatCountdown(liveCountdown)}
-                        </p>
-
-                        <p className="mt-1 text-sm text-emerald-600">
-                          Remaining time
+                        <p className="mt-1 text-xs text-slate-400">
+                          {pkg.addedAt ? new Date(pkg.addedAt).toLocaleTimeString("id-ID") : "-"}
                         </p>
                       </div>
-
-                      <Power size={25} className="text-emerald-600" />
-                    </div>
-                  </div>
-
-                  {/* BILLING */}
-
-                  <div className="rounded-xl border border-blue-100 bg-blue-50 p-5">
-                    <div className="flex items-center gap-2">
-                      <Receipt size={18} className="text-blue-600" />
-
-                      <p className="text-sm font-semibold text-blue-700">
-                        Total Billing
-                      </p>
-                    </div>
-
-                    <p className="mt-2 text-3xl font-bold text-blue-800">
-                      Rp
-                      {totalBilling.toLocaleString("id-ID")}
-                    </p>
-
-                    <p className="mt-1 text-xs text-blue-600">
-                      Total waktu: {formatMinutes(totalMinutes)}
-                    </p>
-                  </div>
-
-                  {/* PACKAGE HISTORY */}
-
-                  <div className="rounded-xl border border-slate-200">
-                    <div className="border-b border-slate-100 px-5 py-4">
                       <p className="text-sm font-semibold text-slate-700">
-                        Paket Sesi
+                        Rp{pkg.price.toLocaleString("id-ID")}
                       </p>
                     </div>
-
-                    <div className="divide-y divide-slate-100">
-                      {sessionPackages.map((pkg, index) => (
-                        <div
-                          key={pkg.id}
-                          className="flex items-center justify-between px-5 py-4"
-                        >
-                          <div>
-                            <p className="text-sm font-medium text-slate-800">
-                              {index === 0 ? "Paket Awal" : "Tambah Waktu"} —{" "}
-                              {pkg.name}
-                            </p>
-
-                            <p className="mt-1 text-xs text-slate-400">
-                              {pkg.addedAt
-                                ? new Date(pkg.addedAt).toLocaleTimeString(
-                                    "id-ID",
-                                  )
-                                : "-"}
-                            </p>
-                          </div>
-
-                          <p className="text-sm font-semibold text-slate-700">
-                            Rp
-                            {pkg.price.toLocaleString("id-ID")}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* ADD TIME */}
-
-                  <div>
-                    <div className="mb-3 flex items-center gap-2">
-                      <Plus size={17} className="text-blue-600" />
-
-                      <p className="text-sm font-semibold text-slate-700">
-                        Tambah Waktu
-                      </p>
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                      {PACKAGES.map((pkg) => (
-                        <button
-                          key={pkg.id}
-                          onClick={() =>
-                            controlDevice("ADD_TIME", pkg.durationMinutes)
-                          }
-                          disabled={deviceControlDisabled}
-                          className="rounded-xl border border-blue-200 bg-white p-4 text-left hover:border-blue-400 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <p className="text-sm font-bold text-slate-900">
-                            + {pkg.name}
-                          </p>
-
-                          <p className="mt-1 text-sm font-semibold text-blue-600">
-                            Rp
-                            {pkg.price.toLocaleString("id-ID")}
-                          </p>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* STOP */}
-
-                  <button
-                    onClick={() => controlDevice("STOP")}
-                    disabled={deviceControlDisabled || completingSession}
-                    className="w-full rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-600 hover:bg-red-100 disabled:opacity-50"
-                  >
-                    {isOffline
-                      ? "DEVICE OFFLINE"
-                      : controlLoading || completingSession
-                        ? "Stopping..."
-                        : "STOP SESSION"}
-                  </button>
-                </>
-              )}
-            </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* DEVICE REALTIME */}

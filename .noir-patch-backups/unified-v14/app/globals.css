@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* NOIR_STYLE_V11_BEGIN */
+/* Dashboard-only alignment to the original Noir Playbox slate/blue UI.
+   Kept out of print output: partner settlement A4 stays formal. */
+@media screen {
+  .noir-ui-original-v11 {
+    --noir-border: #e2e8f0;
+    --noir-blue: #2563eb;
+    --noir-muted: #64748b;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+  /* Consistent heading hierarchy; no change to the shared header/sidebar. */
+  .noir-ui-original-v11 main h1 {
+    color: #0f172a;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+  .noir-ui-original-v11 main h2 { color: #0f172a; font-weight: 650; }
+  /* Plain original-style white cards with slate border and subtle shadow. */
+  .noir-ui-original-v11 main .bg-white.rounded-2xl,
+  .noir-ui-original-v11 main .bg-white.rounded-xl {
+    border-color: var(--noir-border);
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  }
+  /* Shared accessible focus states on interactive controls. */
+  .noir-ui-original-v11 main :is(input,select,textarea) {
+    border-color: #cbd5e1;
+    border-radius: 0.5rem;
+    background-color: #fff;
+    color: #1e293b;
+    min-height: 2.5rem;
+  }
+  .noir-ui-original-v11 main :is(input,select,textarea):focus-visible,
+  .noir-ui-original-v11 main button:focus-visible,
+  .noir-ui-original-v11 main a:focus-visible {
+    outline: 2px solid var(--noir-blue);
+    outline-offset: 2px;
+  }
+  .noir-ui-original-v11 main :is(input,select,textarea):disabled {
+    background-color: #f1f5f9;
+    color: #94a3b8;
+  }
+  /* Original Noir tables: quiet slate heading and light row separators. */
+  .noir-ui-original-v11 main table { border-collapse: separate; border-spacing: 0; }
+  .noir-ui-original-v11 main thead { background-color: #f8fafc; color: #64748b; }
+  .noir-ui-original-v11 main thead th { font-size: 0.75rem; font-weight: 650; }
+  .noir-ui-original-v11 main tbody tr { border-color: #f1f5f9; }
+  .noir-ui-original-v11 main tbody tr:hover { background-color: #f8fafc; }
+  .noir-ui-original-v11 main button:not(:disabled) { transition: background-color .15s, border-color .15s, box-shadow .15s; }
+  .noir-ui-original-v11 main button:disabled { cursor: not-allowed; opacity: .6; }
+  /* Scoped accent for new account page, consistent with original icon cards. */
+  .noir-ui-original-v11 main .noir-page-eyebrow {
+    color: #2563eb;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+}
+/* NOIR_STYLE_V11_END */
+
+/* NOIR_VISUAL_V12_START */
+/* NOIR original design language: cool slate, white surfaces, blue actions. */
+@media screen {
+  .noir-visual-v12 {
+    --noir-ink: #0f172a;
+    --noir-muted: #64748b;
+    --noir-border: #e2e8f0;
+    --noir-blue: #2563eb;
+    background: #f8fafc;
+    color: var(--noir-ink);
+  }
+  .noir-visual-v12 main > div:last-child { max-width: 1700px; margin-inline: auto; }
+  .noir-visual-v12 main h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.025em; color: #0f172a; }
+  .noir-visual-v12 main h2 { color: #0f172a; letter-spacing: -0.012em; }
+  /* Cards share the exact plain-white/border/slight-shadow treatment of the original Cafes page. */
+  .noir-visual-v12 main :is(.rounded-2xl,.rounded-xl).bg-white { border-radius: .75rem; }
+  .noir-visual-v12 main :is(.rounded-2xl,.rounded-xl).bg-white.border,
+  .noir-visual-v12 main :is(.rounded-2xl,.rounded-xl).bg-white.border-slate-200 { border-color: #e2e8f0; box-shadow: 0 1px 2px rgb(15 23 42 / .05); }
+  .noir-visual-v12 main :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+    min-height: 40px; border-radius: .5rem; color: #1e293b;
+  }
+  .noir-visual-v12 main :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus-visible,
+  .noir-visual-v12 main :is(button,a):focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+  .noir-visual-v12 main button { transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease; }
+  .noir-visual-v12 main button:disabled { opacity: .55; cursor: not-allowed; }
+  .noir-visual-v12 main table { border-collapse: separate; border-spacing: 0; }
+  .noir-visual-v12 main thead { background: #f8fafc; }
+  .noir-visual-v12 main thead th { color: #64748b; font-weight: 600; font-size: .75rem; }
+  .noir-visual-v12 main tbody tr { border-color: #f1f5f9; }
+  .noir-visual-v12 main tbody tr:hover { background-color: #f8fafc; }
+  /* Scroll large multi-cafe tables horizontally on small screens without changing table data. */
+  .noir-visual-v12 main .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+  /* Account Management was introduced with black CTAs and unstyled borders; normalize to Noir blue/slate. */
+  .noir-visual-v12 main .noir-v12-primary { background: #2563eb; color: white; font-weight: 600; }
+  .noir-visual-v12 main .noir-v12-primary:hover { background: #1d4ed8; }
+  .noir-visual-v12 main .noir-v12-secondary { background: white; border: 1px solid #cbd5e1; color: #334155; }
+  .noir-visual-v12 main .noir-v12-secondary:hover { background: #f8fafc; }
+}
+/* NOIR_VISUAL_V12_END */
+

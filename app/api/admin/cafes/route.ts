@@ -12,10 +12,10 @@ export async function GET(
         request,
       );
 
-    if (
-      user.profile?.role !==
-      "admin"
-    ) {
+    // NOIR_OPERATOR_REVENUE_V18: only return the user's own cafe outside central admin.
+    const isCentralAdmin = user.profile?.role === "admin";
+    const ownCafeId = isCentralAdmin ? null : user.profile?.cafeId;
+    if (!isCentralAdmin && (!ownCafeId || !["admin_cafe", "operational"].includes(String(user.profile?.role)))) {
       return Response.json(
         {
           success: false,
@@ -33,6 +33,7 @@ export async function GET(
 
     const cafes =
       snapshot.docs
+        .filter((doc) => !ownCafeId || doc.id === ownCafeId)
         .map((doc) => {
           const data =
             doc.data();
@@ -45,13 +46,11 @@ export async function GET(
             ),
             revenueShareNoir:
               Number(
-                data.revenueShareNoir ??
-                  70,
+                isCentralAdmin ? (data.revenueShareNoir ?? 70) : 0,
               ),
             revenueShareCafe:
               Number(
-                data.revenueShareCafe ??
-                  30,
+                isCentralAdmin ? (data.revenueShareCafe ?? 30) : 0,
               ),
             active:
               data.active !==

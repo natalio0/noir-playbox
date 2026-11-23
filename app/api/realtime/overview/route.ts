@@ -40,8 +40,8 @@ export async function GET(request: Request) {
     const user = await requireUserFromRequest(request);
 
     const registryDevices = await listRegisteredDevicesForUser(user.profile, {
-      // Realtime UI hanya memakai cafeId; hindari read dokumen cafe setiap polling.
-      includeCafeNames: false,
+      // Nama kafe diperlukan untuk kategori di monitoring (cache registry 30 detik).
+      includeCafeNames: true,
     });
 
     const allowedDeviceIds = new Set(

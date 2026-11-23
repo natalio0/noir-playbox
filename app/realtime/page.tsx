@@ -21,6 +21,7 @@ import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
 
 import { auth } from "@/lib/firebase";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { useDashboardPreferences } from "@/hooks/useDashboardPreferences";
 import { useSmartPolling } from "@/hooks/useSmartPolling";
 import { TUYA_API_SAVER_OVERVIEW_INTERVAL_MS } from "@/lib/tuya-api-saver";
@@ -156,6 +157,8 @@ function writeRegistryCache(uid: string, devices: RegistryDevice[]) {
 
 export default function RealtimePage() {
   const preferences = useDashboardPreferences();
+  const { profile } = useAuth();
+  const [selectedCafeId, setSelectedCafeId] = useState("all");
 
   const overviewRequestInFlightRef = useRef<Promise<void> | null>(null);
   const overviewLastRequestAtRef = useRef(0);
@@ -515,15 +518,35 @@ export default function RealtimePage() {
      Ini cocok untuk role operational per cafe.
   ======================================================= */
 
+  const cafeOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const unit of registryDevices) {
+      if (unit.cafeId) {
+        map.set(unit.cafeId, unit.cafeName || unit.cafeId);
+      }
+    }
+    return Array.from(map, ([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "id"));
+  }, [registryDevices]);
+
   const visiblePSBoxes = useMemo(() => {
     return registryDevices.filter((psbox) => {
+      // Admin kafe/operasional tidak dapat membuka lintas-kafe dari state browser.
+      // Batas akses sebenarnya tetap divalidasi pada API server.
+      if (profile?.role !== "admin" && psbox.cafeId !== profile?.cafeId) {
+        return false;
+      }
+      if (profile?.role === "admin" && selectedCafeId !== "all" &&
+          (psbox.cafeId || "unassigned") !== selectedCafeId) {
+        return false;
+      }
       const id = String(psbox.deviceId).toUpperCase();
 
       const realtimeDevice = devices[id];
 
       return realtimeDevice?.accessDenied !== true;
     });
-  }, [devices, registryDevices]);
+  }, [devices, registryDevices, selectedCafeId, profile?.role, profile?.cafeId]);
 
   /* =======================================================
      SUMMARY
@@ -586,7 +609,7 @@ export default function RealtimePage() {
   ======================================================= */
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 noir-unified-v14 noir-visual-v12 noir-ui-original-v11">
       <Sidebar
         collapsed={collapsed}
         onToggle={() => setCollapsed((prev) => !prev)}
@@ -617,7 +640,9 @@ export default function RealtimePage() {
               </h1>
 
               <p className="mt-1 text-sm text-slate-500">
-                Monitor status realtime seluruh unit Noir Playbox.
+                {profile?.role === "admin"
+                  ? "Monitor seluruh lokasi dan filter unit berdasarkan kafe."
+                  : "Monitor unit Playbox di kafe Anda."}
               </p>
             </div>
 
@@ -633,6 +658,40 @@ export default function RealtimePage() {
 
               {refreshing ? "Refreshing..." : "Refresh"}
             </button>
+          </div>
+
+          {/* NOIR MULTI-CAFE REALTIME V4 */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-800">Kategori Kafe</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  {profile?.role === "admin"
+                    ? "Pilih semua lokasi atau pantau satu kafe."
+                    : "Hanya unit dari kafe yang ditugaskan ke akun ini."}
+                </p>
+              </div>
+              {profile?.role === "admin" ? (
+                <select
+                  aria-label="Filter kafe"
+                  value={selectedCafeId}
+                  onChange={(event) => setSelectedCafeId(event.target.value)}
+                  className="min-w-56 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800"
+                >
+                  <option value="all">Semua Kafe</option>
+                  {cafeOptions.map((cafe) => (
+                    <option key={cafe.id} value={cafe.id}>{cafe.name}</option>
+                  ))}
+                  {registryDevices.some((unit) => !unit.cafeId) && (
+                    <option value="unassigned">Belum ditetapkan ke kafe</option>
+                  )}
+                </select>
+              ) : (
+                <span className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
+                  {cafeOptions.find((cafe) => cafe.id === profile?.cafeId)?.name || profile?.cafeId || "Kafe belum ditetapkan"}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* =================================================

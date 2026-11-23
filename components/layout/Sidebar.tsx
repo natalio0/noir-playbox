@@ -12,6 +12,8 @@ import {
   History,
   FileText,
   Building2,
+  ShieldAlert,
+  Users,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -100,7 +102,7 @@ export default function Sidebar({
         <div className="relative flex h-28 items-center justify-center border-b border-slate-200 px-4">
           <Link
             prefetch={false}
-            href={isAdmin ? "/admin" : "/"}
+            href="/"
             onClick={handleMobileNavigation}
             className="flex items-center justify-center"
           >
@@ -191,9 +193,9 @@ export default function Sidebar({
 
           <NavItem
             icon={<LayoutDashboard size={19} />}
-            label="Overview"
+            label="Overview Bisnis"
             collapsed={collapsed}
-            href={isAdmin ? "/admin" : "/"}
+            href="/"
             pathname={pathname}
             onNavigate={handleMobileNavigation}
           />
@@ -213,6 +215,17 @@ export default function Sidebar({
 
           {isAdmin && (
             <NavItem
+              icon={<ShieldAlert size={19} />}
+              label="Admin Monitoring"
+              collapsed={collapsed}
+              href="/admin"
+              pathname={pathname}
+              onNavigate={handleMobileNavigation}
+            />
+          )}
+
+          {isAdmin && (
+            <NavItem
               icon={<Building2 size={19} />}
               label="Cafes"
               collapsed={collapsed}
@@ -222,40 +235,16 @@ export default function Sidebar({
             />
           )}
 
-          {/* ADMIN ONLY */}
+          {/* NOIR_ANALYTICS_NAV_V19: analytics directly after Monitoring for all permitted roles. */}
+          <SectionLabel label="Analytics" collapsed={collapsed} />
+          <NavItem icon={<BarChart3 size={19} />} label="Daily" collapsed={collapsed} href="/analytics/daily" pathname={pathname} onNavigate={handleMobileNavigation} />
+          <NavItem icon={<BarChart3 size={19} />} label="7 Days" collapsed={collapsed} href="/analytics/7-days" pathname={pathname} onNavigate={handleMobileNavigation} />
+          <NavItem icon={<BarChart3 size={19} />} label="30 Days" collapsed={collapsed} href="/analytics/30-days" pathname={pathname} onNavigate={handleMobileNavigation} />
 
-          {isAdmin && (
+          {/* NOIR_ADMIN_CAFE_OVERVIEW_V22: Sesi kafe sendiri, API history tetap membatasi cafeId. */}
+          {(isAdmin || profile?.role === "admin_cafe") && (
             <>
-              <SectionLabel label="Analytics" collapsed={collapsed} />
-
-              <NavItem
-                icon={<BarChart3 size={19} />}
-                label="Daily"
-                collapsed={collapsed}
-                href="/analytics/daily"
-                pathname={pathname}
-                onNavigate={handleMobileNavigation}
-              />
-
-              <NavItem
-                icon={<BarChart3 size={19} />}
-                label="7 Days"
-                collapsed={collapsed}
-                href="/analytics/7-days"
-                pathname={pathname}
-                onNavigate={handleMobileNavigation}
-              />
-
-              <NavItem
-                icon={<BarChart3 size={19} />}
-                label="30 Days"
-                collapsed={collapsed}
-                href="/analytics/30-days"
-                pathname={pathname}
-                onNavigate={handleMobileNavigation}
-              />
-
-              <SectionLabel label="History" collapsed={collapsed} />
+<SectionLabel label="History" collapsed={collapsed} />
 
               <NavItem
                 icon={<History size={19} />}
@@ -266,6 +255,13 @@ export default function Sidebar({
                 onNavigate={handleMobileNavigation}
               />
 
+                          </>
+          )}
+
+          {/* ADMIN ONLY */}
+
+          {isAdmin && (
+            <>
               <SectionLabel label="Reports" collapsed={collapsed} />
 
               <NavItem
@@ -282,6 +278,17 @@ export default function Sidebar({
           {/* SYSTEM */}
 
           <SectionLabel label="System" collapsed={collapsed} />
+
+          {(profile?.role === "admin" || profile?.role === "admin_cafe") && (
+            <NavItem
+              icon={<Users size={19} />}
+              label="Account Management"
+              collapsed={collapsed}
+              href="/accounts"
+              pathname={pathname}
+              onNavigate={handleMobileNavigation}
+            />
+          )}
 
           <NavItem
             icon={<Settings size={19} />}

@@ -1,0 +1,7 @@
+web|lib/auth.ts
+web|lib/server-auth.ts
+web|lib/require-dashboard-user.ts
+web|components/layout/Sidebar.tsx
+web|components/auth/RoleGuard.tsx
+web|app/api/admin/accounts/route.ts
+web|app/accounts/page.tsx

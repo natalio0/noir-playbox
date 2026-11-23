@@ -1,0 +1,8 @@
+app/page.tsx
+app/admin/page.tsx
+app/realtime/page.tsx
+app/cafes/page.tsx
+app/history/page.tsx
+app/reports/monthly/page.tsx
+app/accounts/page.tsx
+app/globals.css

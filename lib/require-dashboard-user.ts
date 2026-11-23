@@ -3,7 +3,7 @@ import { createHash } from "crypto";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 
 export type DashboardUserProfile = Record<string, unknown> & {
-  role: "admin" | "operational";
+  role: "admin" | "admin_cafe" | "operational";
   cafeId: string | null;
 };
 
@@ -87,13 +87,15 @@ export async function requireUserFromRequest(request: Request): Promise<Dashboar
 
   const data = userDoc.data();
 
-  if (!data || (data.role !== "admin" && data.role !== "operational")) {
+  if (!data || (data.role !== "admin" && data.role !== "admin_cafe" && data.role !== "operational")) {
     throw new Error("UNAUTHORIZED");
   }
 
+  if (data.active === false || (data.platformAccess && !["web", "both"].includes(String(data.platformAccess)))) throw new Error("UNAUTHORIZED");
+
   const profile: DashboardUserProfile = {
     ...data,
-    role: data.role as "admin" | "operational",
+    role: data.role as "admin" | "admin_cafe" | "operational",
     cafeId:
       typeof data.cafeId === "string" && data.cafeId.trim()
         ? data.cafeId

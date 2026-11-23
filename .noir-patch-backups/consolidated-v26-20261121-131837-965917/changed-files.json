@@ -1,0 +1,7 @@
+[
+  "app/accounts/page.tsx",
+  "app/page.tsx",
+  "components/dashboard/CafeOverviewCharts.tsx",
+  "app/realtime/[deviceId]/page.tsx",
+  "lib/tuya-openapi.ts"
+]

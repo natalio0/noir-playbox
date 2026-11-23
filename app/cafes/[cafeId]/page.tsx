@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   ArrowLeft,
+  CalendarDays,
   Building2,
   Clock3,
   Gamepad2,
@@ -65,7 +66,21 @@ type CafeDetail = {
     totalPrice: number;
   }>;
 
+  period: { startDate: string; endDate: string };
   generatedAt: string;
+};
+
+// Tanggal menggunakan zona Asia/Jakarta agar periode laporan konsisten antar kafe.
+const jakartaToday = () => new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(new Date());
+
+const firstDayOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
+
+const shiftDay = (date: string, diff: number) => {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + diff);
+  return value.toISOString().slice(0, 10);
 };
 
 export default function CafeDetailPage({
@@ -90,6 +105,13 @@ export default function CafeDetailPage({
     useState<CafeDetail | null>(
       null,
     );
+
+  const [startDate, setStartDate] = useState(() => firstDayOfMonth(jakartaToday()));
+  const [endDate, setEndDate] = useState(() => jakartaToday());
+  const [appliedPeriod, setAppliedPeriod] = useState(() => ({
+    start: firstDayOfMonth(jakartaToday()), end: jakartaToday(),
+  }));
+  const [periodError, setPeriodError] = useState<string | null>(null);
 
   const [loading, setLoading] =
     useState(true);
@@ -124,7 +146,7 @@ export default function CafeDetailPage({
 
           const response =
             await fetch(
-              `/api/admin/cafes/${encodeURIComponent(cafeId)}`,
+              `/api/admin/cafes/${encodeURIComponent(cafeId)}?startDate=${encodeURIComponent(appliedPeriod.start)}&endDate=${encodeURIComponent(appliedPeriod.end)}`,
               {
                 cache:
                   "no-store",
@@ -161,7 +183,7 @@ export default function CafeDetailPage({
           setRefreshing(false);
         }
       },
-      [cafeId],
+      [cafeId, appliedPeriod.start, appliedPeriod.end],
     );
 
   useEffect(() => {
@@ -175,7 +197,7 @@ export default function CafeDetailPage({
   }, [load]);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 noir-unified-v14">
       <Sidebar
         collapsed={collapsed}
         onToggle={() =>
@@ -235,8 +257,7 @@ export default function CafeDetailPage({
                   </h1>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Dashboard performa
-                    cafe bulan berjalan.
+                    Performa kafe untuk periode yang kamu pilih.
                   </p>
                 </div>
               </div>
@@ -265,6 +286,49 @@ export default function CafeDetailPage({
               </button>
             </div>
           </div>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="mb-4 flex items-center gap-2 text-slate-900">
+              <CalendarDays size={19} className="text-blue-600" />
+              <div>
+                <h2 className="font-semibold">Periode Laporan Kafe</h2>
+                <p className="text-xs text-slate-500">Pilih tanggal mulai dan akhir sesuai periode deal. Kedua tanggal ikut dihitung (WIB).</p>
+              </div>
+            </div>
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              if (!startDate || !endDate || startDate > endDate) {
+                setPeriodError("Tanggal mulai harus lebih awal atau sama dengan tanggal akhir.");
+                return;
+              }
+              setPeriodError(null);
+              setAppliedPeriod({ start: startDate, end: endDate });
+            }} className="flex flex-wrap items-end gap-3">
+              <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-semibold text-slate-600">
+                Dari tanggal
+                <input type="date" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} required className="rounded-lg border border-slate-200 bg-white p-2.5 text-sm text-slate-800" />
+              </label>
+              <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-semibold text-slate-600">
+                Sampai tanggal
+                <input type="date" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} required className="rounded-lg border border-slate-200 bg-white p-2.5 text-sm text-slate-800" />
+              </label>
+              <button type="submit" disabled={loading || refreshing} className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">Terapkan</button>
+              <button type="button" onClick={() => {
+                const today = jakartaToday();
+                const period = { start: firstDayOfMonth(today), end: today };
+                setStartDate(period.start); setEndDate(period.end); setPeriodError(null);
+                setAppliedPeriod(period);
+              }} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Bulan Ini</button>
+              <button type="button" onClick={() => {
+                const today = jakartaToday();
+                const period = { start: shiftDay(today, -29), end: today };
+                setStartDate(period.start); setEndDate(period.end); setPeriodError(null);
+                setAppliedPeriod(period);
+              }} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">30 Hari Terakhir</button>
+            </form>
+            {periodError && <p role="alert" className="mt-3 text-sm text-red-600">{periodError}</p>}
+            <p className="mt-3 text-xs text-slate-500">Menampilkan data: <strong>{appliedPeriod.start} s.d. {appliedPeriod.end}</strong>. Status aktif & jumlah unit tetap kondisi saat ini, bukan histori.</p>
+          </section>
 
           {error && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -355,8 +419,7 @@ export default function CafeDetailPage({
                   </h2>
 
                   <p className="mt-1 text-xs text-slate-500">
-                    Performa masing-masing
-                    unit bulan ini.
+                    Total sesi selesai, durasi, dan omzet untuk tanggal yang dipilih.
                   </p>
                 </div>
 
@@ -456,7 +519,7 @@ export default function CafeDetailPage({
               <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div className="border-b border-slate-100 p-5">
                   <h2 className="font-semibold text-slate-900">
-                    Recent Sessions
+                    Sesi pada Periode Terpilih
                   </h2>
                 </div>
 
@@ -513,7 +576,7 @@ export default function CafeDetailPage({
                     )
                   ) : (
                     <div className="p-6 text-sm text-slate-400">
-                      Belum ada session.
+                      Tidak ada sesi pada periode ini.
                     </div>
                   )}
                 </div>

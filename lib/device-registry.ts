@@ -137,9 +137,11 @@ export async function listRegisteredDevicesForUser(
     adminDb
       .collection("devices");
 
-  if (
-    role === "operational"
-  ) {
+  // Admin pusat dapat melihat semua kafe; role lain dibatasi ke cafeId sendiri.
+  if (role !== "admin") {
+    if (role !== "operational" && role !== "admin_cafe") {
+      return [];
+    }
     if (!profileCafeId) {
       return [];
     }
@@ -316,9 +318,7 @@ export function canAccessDevice(
     return true;
   }
 
-  if (
-    role === "operational"
-  ) {
+  if (role === "operational" || role === "admin_cafe") {
     return (
       typeof profile?.cafeId ===
         "string" &&

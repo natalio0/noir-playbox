@@ -4,7 +4,7 @@ import { adminDb, adminAuth } from "@/lib/firebase-admin";
    USER ROLE
 ========================================================= */
 
-export type UserRole = "admin" | "operational";
+export type UserRole = "admin" | "admin_cafe" | "operational";
 
 /* =========================================================
    USER PROFILE
@@ -87,7 +87,9 @@ export async function getAuthenticatedUser(
        VALIDATE ROLE
     ===================================================== */
 
-    if (data.role !== "admin" && data.role !== "operational") {
+    if (data.active === false || (data.platformAccess && !["web", "both"].includes(String(data.platformAccess)))) return null;
+
+  if (data.role !== "admin" && data.role !== "admin_cafe" && data.role !== "operational") {
       console.error("AUTH ERROR: Role tidak valid:", data.role);
 
       return null;
@@ -151,7 +153,9 @@ export async function getServerUserProfile(
     return null;
   }
 
-  if (data.role !== "admin" && data.role !== "operational") {
+  if (data.active === false || (data.platformAccess && !["web", "both"].includes(String(data.platformAccess)))) return null;
+
+  if (data.role !== "admin" && data.role !== "admin_cafe" && data.role !== "operational") {
     return null;
   }
 

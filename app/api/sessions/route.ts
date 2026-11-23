@@ -211,7 +211,7 @@ export async function POST(request: Request) {
         }
 
         if (
-          user.profile.role === "operational" &&
+          user.profile.role !== "admin" &&
           user.profile.cafeId !== cafeId
         ) {
           throw new Error("DEVICE_FORBIDDEN");

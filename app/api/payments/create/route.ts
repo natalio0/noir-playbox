@@ -25,8 +25,8 @@ export async function POST(request: Request) {
         ? user.profile.cafeId.trim()
         : null;
 
-    if (user.profile.role === "operational" && !cafeId) {
-      return Response.json({ success: false, error: "Operator belum memiliki cafeId" }, { status: 403 });
+    if (user.profile.role !== "admin" && !cafeId) {
+      return Response.json({ success: false, error: "Akun belum memiliki cafeId" }, { status: 403 });
     }
 
     const orderId = `NP-${Date.now()}-${randomUUID().slice(0, 8)}`;

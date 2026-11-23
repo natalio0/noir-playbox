@@ -29,6 +29,7 @@ import CafeFilter, {
   type CafeOption,
 } from "@/components/admin/CafeFilter";
 import { auth } from "@/lib/firebase";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { useDashboardPreferences } from "@/hooks/useDashboardPreferences";
 import { useSmartPolling } from "@/hooks/useSmartPolling";
 
@@ -88,6 +89,8 @@ export default function AdminAnalyticsPage({
   title: string;
   description: string;
 }) {
+  // NOIR_OPERATOR_REVENUE_V18: hide settlement split on non-central roles.
+  const { profile } = useAuth();
   const preferences =
     useDashboardPreferences();
 
@@ -249,7 +252,7 @@ export default function AdminAnalyticsPage({
   });
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 noir-unified-v14">
       <Sidebar
         collapsed={collapsed}
         onToggle={() =>
@@ -295,6 +298,12 @@ export default function AdminAnalyticsPage({
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row">
+              {/* NOIR_ADMINCAFE_SCOPE_V23: server tetap memaksa cafeId untuk admin_cafe. */}
+              {profile?.role === "admin_cafe" ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700">
+                  {cafes.find((cafe) => cafe.id === profile.cafeId)?.name ?? profile.cafeId ?? "Kafe Anda"}
+                </div>
+              ) : (
               <CafeFilter
                 value={cafeId}
                 cafes={cafes}
@@ -302,6 +311,7 @@ export default function AdminAnalyticsPage({
                   setCafeId
                 }
               />
+              )}
 
               <button
                 type="button"
@@ -355,6 +365,7 @@ export default function AdminAnalyticsPage({
               )}
             />
 
+{profile?.role === "admin" && (<>
             <Metric
               icon={
                 <WalletCards
@@ -378,6 +389,7 @@ export default function AdminAnalyticsPage({
                 data?.summary.cafeShare ?? 0,
               )}
             />
+</>)}
 
             <Metric
               icon={

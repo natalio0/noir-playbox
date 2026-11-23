@@ -45,7 +45,7 @@ export function canAccessCafe(profile: UserProfile | null, cafeId: string) {
 
   /* OPERATIONAL */
 
-  if (profile.role === "operational") {
+  if (profile.role === "operational" || profile.role === "admin_cafe") {
     return profile.cafeId === cafeId;
   }
 

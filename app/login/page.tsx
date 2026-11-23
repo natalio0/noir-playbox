@@ -26,15 +26,31 @@ export default function LoginPage() {
   ===================================================== */
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        router.replace("/");
-      } else {
-        setChecking(false);
+    let cancelled = false;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        if (!cancelled) setChecking(false);
+        return;
+      }
+      try {
+        const profile = await getAuthenticatedProfile(user, { force: true });
+        if (cancelled) return;
+        if (profile.uid !== user.uid) {
+          throw new Error("UID profil tidak sesuai dengan akun Firebase.");
+        }
+        if (profile.role === "admin") router.replace("/");
+        else if (profile.role === "admin_cafe" || profile.role === "operational") router.replace("/realtime");
+        else throw new Error("Role akun tidak dikenali: " + String(profile.role));
+      } catch (cause) {
+        if (!cancelled) {
+          console.error("NOIR PROFILE LOGIN:", cause);
+          setError(cause instanceof Error ? cause.message : "Gagal membaca profil akun.");
+          setChecking(false);
+        }
       }
     });
+    return () => { cancelled = true; unsubscribe(); };
 
-    return () => unsubscribe();
   }, [router]);
 
   /* =====================================================
@@ -75,8 +91,11 @@ export default function LoginPage() {
        * Login page dan AuthProvider memakai request profile yang sama.
        * Jika onAuthStateChanged berjalan bersamaan, request tidak diduplikasi.
        */
-      const profile =
-        await getAuthenticatedProfile(firebaseUser);
+      // NOIR_LOGIN_V16: Selalu ambil profil terbaru dari server setelah sign-in.
+      const profile = await getAuthenticatedProfile(firebaseUser, { force: true });
+      if (profile.uid !== firebaseUser.uid) {
+        throw new Error("UID profil tidak sesuai akun Firebase. Pastikan users/{uid} cocok.");
+      }
 
       /* =================================================
          ROLE
@@ -93,14 +112,13 @@ export default function LoginPage() {
         return;
       }
 
-      if (role === "admin") {
-        router.replace("/");
+      if (role === "admin" || role === "admin_cafe") {
+        router.replace(role === "admin_cafe" ? "/realtime" : "/");
         return;
       }
 
-      await auth.signOut();
-
-      throw new Error("Role user tidak valid.");
+      // Jangan naikkan hak akses role yang tidak dikenali.
+      throw new Error("Role profil tidak sesuai: " + String(role) + ". Periksa dokumen users/{uid}.");
     } catch (error) {
       console.error("LOGIN ERROR:", error);
 

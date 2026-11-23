@@ -32,6 +32,24 @@ export async function GET(
     const { cafeId } =
       await context.params;
 
+    // Periode inklusif menggunakan batas hari Asia/Jakarta (UTC+07).
+    const url = new URL(request.url);
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+    const startDate = url.searchParams.get("startDate") ?? `${today.slice(0, 7)}-01`;
+    const endDate = url.searchParams.get("endDate") ?? today;
+    const validDate = (value: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00Z`);
+      return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    if (!validDate(startDate) || !validDate(endDate) || startDate > endDate) {
+      return Response.json({ success: false, error: "Rentang tanggal tidak valid (YYYY-MM-DD)." }, { status: 400 });
+    }
+    const periodStart = Date.parse(`${startDate}T00:00:00+07:00`);
+    const periodEndExclusive = Date.parse(`${endDate}T00:00:00+07:00`) + 86_400_000;
+
     const [
       cafeDoc,
       deviceSnapshot,
@@ -196,25 +214,12 @@ export async function GET(
           "ACTIVE",
       );
 
-    const now =
-      new Date();
-
-    const monthStart =
-      new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        1,
-      ).getTime();
-
-    const completedThisMonth =
-      completed.filter(
-        (session) =>
-          session.startedAt &&
-          new Date(
-            session.startedAt,
-          ).getTime() >=
-            monthStart,
-      );
+    // Basis laporan tetap waktu MULAI rental untuk menjaga konsistensi data lama.
+    const completedThisMonth = completed.filter((session) => {
+      if (!session.startedAt) return false;
+      const timestamp = Date.parse(session.startedAt);
+      return Number.isFinite(timestamp) && timestamp >= periodStart && timestamp < periodEndExclusive;
+    });
 
     const grossRevenue =
       completedThisMonth.reduce(
@@ -334,6 +339,8 @@ export async function GET(
 
       cafe,
 
+      period: { startDate, endDate },
+
       summary: {
         totalDevices:
           devices.length,
@@ -361,8 +368,11 @@ export async function GET(
         ),
       ),
 
-      recentSessions:
-        sessions.slice(0, 20),
+      recentSessions: sessions.filter((session) => {
+        if (!session.startedAt) return false;
+        const timestamp = Date.parse(session.startedAt);
+        return Number.isFinite(timestamp) && timestamp >= periodStart && timestamp < periodEndExclusive;
+      }).slice(0, 20),
 
       generatedAt:
         new Date().toISOString(),

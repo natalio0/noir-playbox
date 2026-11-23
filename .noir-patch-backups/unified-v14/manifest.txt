@@ -1,0 +1,12 @@
+app/page.tsx
+app/admin/page.tsx
+app/realtime/page.tsx
+app/realtime/[deviceId]/page.tsx
+app/cafes/page.tsx
+app/cafes/[cafeId]/page.tsx
+app/history/page.tsx
+app/reports/monthly/page.tsx
+app/accounts/page.tsx
+app/settings/page.tsx
+components/admin/AdminAnalyticsPage.tsx
+app/globals.css

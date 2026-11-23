@@ -2,7 +2,7 @@ import { doc, getDoc } from "firebase/firestore";
 
 import { db } from "@/lib/firebase";
 
-export type UserRole = "admin" | "operational";
+export type UserRole = "admin" | "admin_cafe" | "operational";
 
 export type UserProfile = {
   uid: string;
@@ -23,7 +23,9 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
 
   const data = snapshot.data();
 
-  if (data.role !== "admin" && data.role !== "operational") {
+  if (data.active === false || (data.platformAccess && !["web", "both"].includes(String(data.platformAccess)))) return null;
+
+  if (data.role !== "admin" && data.role !== "admin_cafe" && data.role !== "operational") {
     return null;
   }
 

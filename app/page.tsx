@@ -1,1256 +1,173 @@
 "use client";
 
+import CafeOverviewCharts from "@/components/dashboard/CafeOverviewCharts"; // NOIR_ADMIN_CAFE_CHARTS_V20
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-import Image from "next/image";
 import Link from "next/link";
-
-import {
-  Activity,
-  Boxes,
-  Clock3,
-  Gauge,
-  Power,
-  PowerOff,
-  RefreshCw,
-  Timer,
-  WifiOff,
-  Zap,
-  CheckCircle2,
-  Gamepad2,
-  Radio,
-} from "lucide-react";
-
 import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from "firebase/firestore";
-
+import { Activity, ArrowUpRight, Building2, CircleDollarSign, Gamepad2, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
-import StatCard from "@/components/dashboard/StatCard";
-
-import { auth, db } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
 import { useDashboardPreferences } from "@/hooks/useDashboardPreferences";
 import { useSmartPolling } from "@/hooks/useSmartPolling";
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+type Cafe = { id: string; name: string; active: boolean };
+type RegistryDevice = { deviceId: string; cafeId: string | null; active: boolean };
+type LiveDevice = { id: string; status: "ON" | "OFF" | "OFFLINE"; online: boolean; session: { status: string; totalPrice: number } | null };
+type Session = { id: string; cafeId: string | null; status: "ACTIVE" | "COMPLETED"; totalPrice: number };
+type Alert = { cafeId: string; riskLevel?: string };
+type Alerts = { preparing: Alert[]; shutdown: Alert[]; endedWithoutBilling: Alert[] };
+type OverviewData = { cafes: Cafe[]; registry: RegistryDevice[]; devices: LiveDevice[]; sessions: Session[]; alerts: Alerts | null; admin: boolean; role: string; updatedAt: Date };
+type CafeSummary = { id: string; name: string; active: boolean; units: number; on: number; off: number; offline: number; rentals: number; revenue: number; completed: number; preparing: number; warnings: number; shutdown: number; noBilling: number };
 
-/* =========================================================
-   TYPES
-========================================================= */
-
-type DeviceStatus = "ON" | "OFF" | "OFFLINE";
-
-type DeviceState = {
-  switch: boolean;
-  countdown: number;
-  power: number;
-  current: number;
-  voltage: number;
-};
-
-type ActiveSession = {
-  id: string;
-  deviceId: string;
-  status: "ACTIVE" | "COMPLETED";
-  startedAt: string | null;
-  endedAt: string | null;
-  totalMinutes: number;
-  totalPrice: number;
-};
-
-type DashboardDevice = {
-  id: string;
-  status: DeviceStatus;
-  online: boolean;
-  state: DeviceState | null;
-  session: ActiveSession | null;
-  loading: boolean;
-  accessDenied: boolean;
-  error: string | null;
-  updatedAt: string | null;
-};
-
-/* =========================================================
-   PAGE
-========================================================= */
+const money = (amount: number) => `Rp${Math.round(amount).toLocaleString("id-ID")}`;
+const emptyAlerts: Alerts = { preparing: [], shutdown: [], endedWithoutBilling: [] };
 
 export default function Home() {
   const preferences = useDashboardPreferences();
-
   const [collapsed, setCollapsed] = useState(false);
-
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [authReady, setAuthReady] = useState(false);
-
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [selectedCafe, setSelectedCafe] = useState("all");
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef<Promise<void> | null>(null);
 
-  const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  useEffect(() => onAuthStateChanged(auth, () => setAuthReady(true)), []);
 
-  const [devices, setDevices] = useState<Record<string, DashboardDevice>>({});
-
-  const dashboardRequestInFlightRef = useRef<Promise<void> | null>(null);
-  const dashboardLastRequestAtRef = useRef(0);
-
-  /* =======================================================
-     FIREBASE AUTH READY
-  ======================================================= */
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, () => {
-      setAuthReady(true);
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
-  /* =======================================================
-     FETCH DASHBOARD - SHARED BATCH ENDPOINT
-  ======================================================= */
-
-  const fetchDashboard = useCallback(
-    async (manual = false) => {
-      const user = auth.currentUser;
-
-      if (!user) {
-        return;
-      }
-
-      if (dashboardRequestInFlightRef.current) {
-        await dashboardRequestInFlightRef.current;
-        return;
-      }
-
-      const now = Date.now();
-      const cooldownMs = 3000;
-
-      if (
-        !manual &&
-        now - dashboardLastRequestAtRef.current < cooldownMs
-      ) {
-        return;
-      }
-
-      dashboardLastRequestAtRef.current = now;
-
-      if (manual) {
-        setRefreshing(true);
-      }
-
-      const requestPromise = (async () => {
-        try {
-          const idToken = await user.getIdToken();
-
-          const response = await fetch("/api/realtime/overview", {
-            cache: "no-store",
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-            },
-          });
-
-          const data = await response.json();
-
-          if (!response.ok || !data.success) {
-            throw new Error(
-              data.error || "Gagal mengambil dashboard overview",
-            );
-          }
-
-          const realtime = (data.devices ?? []) as DashboardDevice[];
-
-          const next: Record<string, DashboardDevice> = {};
-
-          for (const device of realtime) {
-            const id = String(device.id).toUpperCase();
-
-            next[id] = {
-              ...device,
-              id,
-              state: device.state
-                ? {
-                    ...device.state,
-                    countdown: device.session
-                      ? calculateSessionCountdown(device.session)
-                      : Math.max(
-                          0,
-                          Number(device.state.countdown ?? 0),
-                        ),
-                  }
-                : null,
-            };
-          }
-
-          setDevices(next);
-          setLastSynced(
-            data.updatedAt ? new Date(data.updatedAt) : new Date(),
-          );
-        } catch (error) {
-          console.error("FETCH DASHBOARD OVERVIEW ERROR:", error);
-        } finally {
-          setRefreshing(false);
-        }
-      })();
-
-      dashboardRequestInFlightRef.current = requestPromise;
-
+  const load = useCallback(async (manual = false) => {
+    if (!auth.currentUser) { setLoading(false); return; }
+    if (inFlight.current) { await inFlight.current; return; }
+    if (manual) setRefreshing(true);
+    const request = (async () => {
       try {
-        await requestPromise;
-      } finally {
-        if (dashboardRequestInFlightRef.current === requestPromise) {
-          dashboardRequestInFlightRef.current = null;
-        }
-      }
-    },
-    [],
-  );
-
-  /* =======================================================
-     INITIAL FETCH
-  ======================================================= */
-
-  useEffect(() => {
-    if (!authReady) return;
-
-    const timeout = setTimeout(() => {
-      void fetchDashboard();
-    }, 0);
-
-    return () => clearTimeout(timeout);
-  }, [authReady, fetchDashboard]);
-
-  /* =======================================================
-     POLLING TUYA + FIREBASE
-
-     Interval dibuat konservatif agar dashboard tetap responsif tanpa membanjiri API.
-  ======================================================= */
-
-  useSmartPolling(() => fetchDashboard(), {
-    enabled: authReady && Boolean(auth.currentUser) && preferences.autoRefresh,
-    intervalMs: preferences.refreshInterval * 1000,
-  });
-
-  /* =======================================================
-     LIVE COUNTDOWN 1 DETIK
-
-     Session aktif dihitung dari timestamp Firebase.
-  ======================================================= */
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setDevices((current) => {
-        const next = { ...current };
-
-        for (const [id, device] of Object.entries(current)) {
-          if (device.session?.status === "ACTIVE" && device.state) {
-            next[id] = {
-              ...device,
-              state: {
-                ...device.state,
-                countdown: calculateSessionCountdown(device.session),
-              },
-            };
-
-            continue;
-          }
-
-          if (
-            device.online &&
-            device.status === "ON" &&
-            device.state &&
-            device.state.countdown > 0
-          ) {
-            next[id] = {
-              ...device,
-              state: {
-                ...device.state,
-                countdown: Math.max(0, device.state.countdown - 1),
-              },
-            };
-          }
-        }
-
-        return next;
-      });
-    }, 1000);
-
-    return () => {
-      clearInterval(interval);
-    };
+        const token = await auth.currentUser!.getIdToken();
+        const headers = { Authorization: `Bearer ${token}` };
+        const get = async (path: string) => {
+          const response = await fetch(path, { headers, cache: "no-store" });
+          const json = await response.json();
+          if (!response.ok || json.success === false) throw new Error(json.error || `Gagal memuat ${path}`);
+          return json;
+        };
+        const [live, profile] = await Promise.all([get("/api/realtime/overview"), get("/api/auth/profile")]);
+        const admin = profile.profile?.role === "admin";
+        // NOIR_OVERVIEW_CAFE_SIMPLIFY_V21: Gunakan role profil untuk bagian Overview khusus admin pusat.
+        // Endpoint admin tidak dipanggil untuk operator; hak akses tetap diproses di server.
+        // NOIR_OPERATOR_REVENUE_V18: API membatasi pendapatan ke cafeId akun.
+        const [cafes, sessions, alerts] = await Promise.all([
+          get("/api/admin/cafes"),
+          get("/api/admin/session-analytics?period=daily"),
+          admin ? get("/api/admin/alerts") : Promise.resolve(null),
+        ]);
+        const registry = (live.registryDevices ?? []) as RegistryDevice[];
+        const cafeRows: Cafe[] = cafes.cafes ?? [];
+        setData({
+          cafes: cafeRows,
+          registry,
+          devices: live.devices ?? [],
+          sessions: sessions?.sessions ?? [],
+          alerts: alerts ? { preparing: alerts.preparing ?? [], shutdown: alerts.shutdown ?? [], endedWithoutBilling: alerts.endedWithoutBilling ?? [] } : null,
+          admin,
+          role: String(profile.profile?.role ?? ""),
+          updatedAt: new Date(),
+        });
+        setError(null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Gagal memuat overview");
+      } finally { setLoading(false); setRefreshing(false); }
+    })();
+    inFlight.current = request;
+    try { await request; } finally { if (inFlight.current === request) inFlight.current = null; }
   }, []);
 
-  /* =======================================================
-     VISIBLE DEVICES
-  ======================================================= */
+  useEffect(() => { if (!authReady) return; const timer = setTimeout(() => { void load(); }, 0); return () => clearTimeout(timer); }, [authReady, load]);
+  useSmartPolling(() => load(), { enabled: authReady && Boolean(auth.currentUser) && preferences.autoRefresh, intervalMs: Math.max(30, preferences.refreshInterval) * 1000 });
 
-  const visiblePSBoxes = useMemo(() => {
-    return Object.keys(devices)
-      .sort((a, b) => a.localeCompare(b))
-      .map((id) => ({ id }));
-  }, [devices]);
-
-  /* =======================================================
-     REALTIME STATS
-  ======================================================= */
-
-  const stats = useMemo(() => {
-    let totalUnits = 0;
-    let activeUnits = 0;
-    let inactiveUnits = 0;
-    let offlineUnits = 0;
-    let activeSessions = 0;
-    let activeBilling = 0;
-
-    for (const psbox of visiblePSBoxes) {
-      const id = String(psbox.id).toUpperCase();
-      const device = devices[id];
-
-      totalUnits += 1;
-
-      if (!device || device.loading) {
-        continue;
+  const summaries = useMemo(() => {
+    if (!data) return [];
+    const live = new Map(data.devices.map((device) => [device.id.toUpperCase(), device]));
+    const cafes = new Map<string, CafeSummary>();
+    const ensure = (id: string) => {
+      if (!cafes.has(id)) {
+        const cafe = data.cafes.find((row) => row.id === id);
+        cafes.set(id, { id, name: cafe?.name ?? (id === "unassigned" ? "Belum ditetapkan ke kafe" : id), active: cafe?.active ?? true, units: 0, on: 0, off: 0, offline: 0, rentals: 0, revenue: 0, completed: 0, preparing: 0, warnings: 0, shutdown: 0, noBilling: 0 });
       }
-
-      if (device.status === "ON") {
-        activeUnits += 1;
-      } else if (device.status === "OFF") {
-        inactiveUnits += 1;
-      } else {
-        offlineUnits += 1;
-      }
-
-      if (device.session?.status === "ACTIVE") {
-        activeSessions += 1;
-        activeBilling += Number(device.session.totalPrice ?? 0);
-      }
-    }
-
-    return {
-      totalUnits,
-      activeUnits,
-      inactiveUnits,
-      offlineUnits,
-      activeSessions,
-      activeBilling,
+      return cafes.get(id)!;
     };
-  }, [devices, visiblePSBoxes]);
+    data.cafes.forEach((cafe) => ensure(cafe.id));
+    data.registry.forEach((entry) => {
+      const row = ensure(entry.cafeId || "unassigned");
+      row.units += 1;
+      const device = live.get(entry.deviceId.toUpperCase());
+      if (!device || device.status === "OFFLINE") row.offline += 1;
+      else if (device.status === "ON") row.on += 1;
+      else row.off += 1;
+      if (device?.session?.status === "ACTIVE") row.rentals += 1;
+    });
+    data.sessions.forEach((session) => {
+      if (session.status !== "COMPLETED") return;
+      const row = ensure(session.cafeId || "unassigned");
+      row.completed += 1;
+      row.revenue += Math.max(0, Number(session.totalPrice) || 0);
+    });
+    const alerts = data.alerts ?? emptyAlerts;
+    alerts.preparing.forEach((alert) => { const row = ensure(alert.cafeId || "unassigned"); row.preparing++; if (alert.riskLevel === "WARNING" || alert.riskLevel === "SUSPICIOUS") row.warnings++; });
+    alerts.shutdown.forEach((alert) => { ensure(alert.cafeId || "unassigned").shutdown++; });
+    alerts.endedWithoutBilling.forEach((alert) => { ensure(alert.cafeId || "unassigned").noBilling++; });
+    return [...cafes.values()].sort((a, b) => a.name.localeCompare(b.name, "id"));
+  }, [data]);
+  const shown = selectedCafe === "all" ? summaries : summaries.filter((cafe) => cafe.id === selectedCafe);
+  const total = shown.reduce((a, c) => ({ units: a.units + c.units, on: a.on + c.on, off: a.off + c.off, offline: a.offline + c.offline, rentals: a.rentals + c.rentals, revenue: a.revenue + c.revenue, completed: a.completed + c.completed, preparing: a.preparing + c.preparing, warnings: a.warnings + c.warnings, shutdown: a.shutdown + c.shutdown, noBilling: a.noBilling + c.noBilling }), { units: 0, on: 0, off: 0, offline: 0, rentals: 0, revenue: 0, completed: 0, preparing: 0, warnings: 0, shutdown: 0, noBilling: 0 });
+  const maxRevenue = Math.max(1, ...shown.map((cafe) => cafe.revenue));
 
-  /* =======================================================
-     PAGE
-  ======================================================= */
-
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <Sidebar
-        collapsed={collapsed}
-        onToggle={() => setCollapsed((prev) => !prev)}
-        mobileOpen={mobileSidebarOpen}
-        onMobileClose={() => setMobileSidebarOpen(false)}
-      />
-
-      <main
-        className={`min-h-screen transition-all duration-300 ${
-          collapsed ? "lg:ml-20" : "lg:ml-64"
-        }`}
-      >
-        <Header
-          onMenuClick={() => {
-            setMobileSidebarOpen((prev) => !prev);
-          }}
-        />
-
-        <div className="space-y-6 p-4 sm:p-6">
-          {/* =================================================
-              HEADING
-          ================================================== */}
-
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">
-                Dashboard Overview
-              </h1>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Live monitoring Noir Playbox dari Firebase dan BARDI/Tuya.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => fetchDashboard(true)}
-              disabled={refreshing || !authReady || !auth.currentUser}
-              className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshCw
-                size={17}
-                className={refreshing ? "animate-spin" : ""}
-              />
-
-              {refreshing ? "Refreshing..." : "Refresh"}
-            </button>
-          </div>
-
-          {/* =================================================
-              STATS
-          ================================================== */}
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-            <StatCard
-              title="Total Units"
-              value={String(stats.totalUnits)}
-              description="Registered PlayBox"
-              icon={<Boxes size={20} />}
-            />
-
-            <StatCard
-              title="Currently ON"
-              value={String(stats.activeUnits)}
-              description="Live from Tuya"
-              icon={<Power size={20} />}
-            />
-
-            <StatCard
-              title="Currently OFF"
-              value={String(stats.inactiveUnits)}
-              description="Online but switched off"
-              icon={<PowerOff size={20} />}
-            />
-
-            <StatCard
-              title="Offline"
-              value={String(stats.offlineUnits)}
-              description="Tuya unreachable"
-              icon={<WifiOff size={20} />}
-            />
-
-            <StatCard
-              title="Active Sessions"
-              value={String(stats.activeSessions)}
-              description="From Firebase"
-              icon={<Timer size={20} />}
-            />
-
-            <StatCard
-              title="Active Billing"
-              value={`Rp${stats.activeBilling.toLocaleString("id-ID")}`}
-              description="Current active sessions"
-              icon={<Clock3 size={20} />}
-            />
-          </div>
-
-          {/* =================================================
-              SYNC STATUS
-          ================================================== */}
-
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <Activity size={15} className="text-slate-400" />
-
-            <span className="text-xs text-slate-500">
-              {refreshing
-                ? "Syncing Firebase + Tuya..."
-                : lastSynced
-                  ? `Last synced ${lastSynced.toLocaleTimeString("id-ID")}`
-                  : "Waiting for sync..."}
-            </span>
-          </div>
-
-          {/* =================================================
-              ANALYTICS
-
-              Komponen ini tetap dipertahankan.
-              Jika UsageChart / RecentActivity masih mock,
-              data grafiknya belum realtime sampai komponen
-              tersebut juga diintegrasikan.
-          ================================================== */}
-
-          <div>
-            <div className="mb-4">
-              <h2 className="text-lg font-semibold text-slate-900">
-                Analytics
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Usage and recent PlayBox activity
-              </p>
-            </div>
-
-            <div className="grid gap-6 xl:grid-cols-3">
-              <div className="min-w-0 xl:col-span-2">
-                <UsageChart />
-              </div>
-
-              <div className="min-w-0">
-                <RecentActivity />
-              </div>
-            </div>
-          </div>
-
-          {/* =================================================
-              LIVE PLAYBOX STATUS
-          ================================================== */}
-
-          <div>
-            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900">
-                  PlayBox Status
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Current status dari Tuya dengan active session Firebase.
-                </p>
-              </div>
-
-              <Link
-                prefetch={false}
-                href="/realtime"
-                className="text-sm font-semibold text-blue-600 hover:text-blue-700"
-              >
-                Open Realtime →
-              </Link>
-            </div>
-
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {visiblePSBoxes.map((psbox) => {
-                const id = String(psbox.id).toUpperCase();
-
-                return (
-                  <DashboardDeviceCard
-                    key={id}
-                    deviceId={id}
-                    device={devices[id]}
-                    compact={preferences.compactCards}
-                    showOfflineWarning={preferences.showOfflineWarning}
-                  />
-                );
-              })}
-            </div>
-          </div>
+  return <div className="min-h-screen bg-slate-50 noir-unified-v14 noir-visual-v12 noir-ui-original-v11">
+    <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((value) => !value)} mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+    <main className={`min-h-screen transition-all duration-300 ${collapsed ? "lg:ml-20" : "lg:ml-64"}`}>
+      <Header onMenuClick={() => setMobileOpen((value) => !value)} />
+      <div className="mx-auto max-w-[1600px] space-y-6 p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">NOIR PLAYBOX · BUSINESS COMMAND CENTER</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">Overview Bisnis</h1><p className="mt-1 text-sm text-slate-500">Pantau performa seluruh kafe, pendapatan, rental, dan kondisi PlayBox dari satu halaman.</p></div>
+          <div className="flex items-center gap-2"><span className="hidden text-xs text-slate-500 sm:inline">{data ? `Update ${data.updatedAt.toLocaleTimeString("id-ID")}` : "Belum tersinkron"}</span><button onClick={() => void load(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><RefreshCw size={16} className={refreshing ? "animate-spin" : ""} /> Refresh</button></div>
         </div>
-      </main>
-    </div>
-  );
-}
-
-/* =========================================================
-   DEVICE CARD
-========================================================= */
-
-function DashboardDeviceCard({
-  deviceId,
-  device,
-  compact,
-  showOfflineWarning,
-}: {
-  deviceId: string;
-  device?: DashboardDevice;
-  compact: boolean;
-  showOfflineWarning: boolean;
-}) {
-  const loading = !device || device.loading;
-
-  const status: DeviceStatus = device?.status ?? "OFFLINE";
-
-  const isOn = status === "ON";
-
-  const isOffline = status === "OFFLINE";
-
-  const state = device?.state;
-
-  const sessionActive = device?.session?.status === "ACTIVE";
-
-  return (
-    <Link
-      prefetch={false}
-      href={`/realtime/${deviceId}`}
-      className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
-    >
-      {/* IMAGE */}
-
-      <div
-        className={`relative flex ${
-          compact ? "h-[105px]" : "h-[150px]"
-        } items-center justify-center overflow-hidden ${
-          isOffline
-            ? "bg-amber-50"
-            : isOn
-              ? "bg-gradient-to-br from-blue-50 via-white to-slate-50"
-              : "bg-slate-50"
-        }`}
-      >
-        <div
-          className={`pointer-events-none absolute h-28 w-28 rounded-full blur-3xl ${
-            isOffline
-              ? "bg-amber-200/50"
-              : isOn
-                ? "bg-blue-200/60"
-                : "bg-slate-200/60"
-          }`}
-        />
-
-        <Image
-          src="/images/ps4.png"
-          alt={`PlayStation 4 ${deviceId}`}
-          width={280}
-          height={160}
-          priority={deviceId === "PS01"}
-          className={`relative z-10 h-auto ${
-            compact ? "max-h-[78px]" : "max-h-[115px]"
-          } w-auto max-w-[85%] object-contain drop-shadow-[0_15px_18px_rgba(15,23,42,0.16)] transition duration-300 group-hover:-translate-y-1 group-hover:scale-[1.03] ${
-            isOffline ? "grayscale opacity-50" : ""
-          }`}
-        />
-
-        <div
-          className={`absolute right-3 top-3 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold shadow-sm ${
-            loading
-              ? "bg-white/90 text-slate-500"
-              : isOffline
-                ? "bg-amber-50 text-amber-600"
-                : isOn
-                  ? "bg-emerald-50 text-emerald-600"
-                  : "bg-white/90 text-slate-600"
-          }`}
-        >
-          <span
-            className={`h-2 w-2 rounded-full ${
-              loading
-                ? "animate-pulse bg-slate-400"
-                : isOffline
-                  ? "bg-amber-500"
-                  : isOn
-                    ? "bg-emerald-500"
-                    : "bg-slate-400"
-            }`}
-          />
-
-          {loading ? "LOADING" : status}
-        </div>
-      </div>
-
-      {/* CONTENT */}
-
-      <div className={compact ? "p-4" : "p-5"}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              PlayBox
-            </p>
-
-            <h3 className="mt-1 text-xl font-bold text-slate-900">
-              {deviceId}
-            </h3>
-          </div>
-
-          {sessionActive && (
-            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-blue-600">
-              Rental Active
-            </span>
+        {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Tidak dapat memperbarui data: {error}. {data ? "Data terakhir masih ditampilkan." : "Periksa login dan koneksi."}</div>}
+        {loading && !data ? <div className="rounded-2xl border bg-white p-10 text-center text-sm text-slate-500">Memuat data bisnis...</div> : <>
+          {/* NOIR_ADMINCAFE_SCOPE_V23: Satu kafe, tanpa dropdown lintas cabang. */}
+          {data?.role === "admin_cafe" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"><span className="flex items-center gap-2"><Building2 size={18} /> Kafe Anda</span><span>{summaries[0]?.name ?? "Kafe akun ini"}</span></div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Building2 size={18} /> Cakupan laporan</div><select aria-label="Filter kafe" className="min-w-[220px] rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800" value={selectedCafe} onChange={(event) => setSelectedCafe(event.target.value)}><option value="all">Semua kafe</option>{summaries.map((cafe) => <option value={cafe.id} key={cafe.id}>{cafe.name}</option>)}</select></div>
           )}
-        </div>
-
-        {isOffline && !loading && showOfflineWarning ? (
-          <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-4">
-            <div className="flex items-center gap-2">
-              <WifiOff size={16} className="text-amber-500" />
-
-              <p className="text-sm font-semibold text-amber-700">
-                Device Offline
-              </p>
-            </div>
-
-            <p className="mt-1 text-xs text-amber-600">
-              BARDI Smart Plug tidak dapat dihubungi.
-            </p>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-6">
+            <Metric title="Kafe terdaftar" value={String(shown.length)} detail={`${shown.filter((cafe) => cafe.active).length} aktif`} icon={<Building2 size={19} />} />
+            <Metric title="Total PlayBox" value={String(total.units)} detail={`${total.on} ON · ${total.off} OFF`} icon={<Gamepad2 size={19} />} />
+            <Metric title="Rental berjalan" value={String(total.rentals)} detail="Sesi aktif saat ini" icon={<Activity size={19} />} />
+            <Metric title="Pendapatan hari ini" value={money(total.revenue)} detail="Sesi selesai, berdasarkan waktu mulai" icon={<CircleDollarSign size={19} />} />
+            <Metric title="Unit offline" value={String(total.offline)} detail="Perlu pengecekan koneksi" icon={<WifiOff size={19} />} warning={total.offline > 0} />
+            <Metric title="Perlu perhatian" value={data?.admin ? String(total.warnings + total.shutdown) : "—"} detail="Preparing berisiko + shutdown" icon={<ShieldAlert size={19} />} warning={total.warnings + total.shutdown > 0} />
           </div>
-        ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <MiniValue
-              icon={<Power size={15} />}
-              label="Switch"
-              value={loading ? "..." : isOn ? "ON" : "OFF"}
-            />
-
-            <MiniValue
-              icon={<Clock3 size={15} />}
-              label="Countdown"
-              value={loading ? "..." : formatCountdown(state?.countdown ?? 0)}
-            />
-
-            <MiniValue
-              icon={<Zap size={15} />}
-              label="Power"
-              value={loading ? "..." : `${formatNumber(state?.power ?? 0)} W`}
-            />
-
-            <MiniValue
-              icon={<Gauge size={15} />}
-              label="Voltage"
-              value={
-                loading ? "..." : `${formatVoltage(state?.voltage ?? 0)} V`
-              }
-            />
+          <CafeOverviewCharts />
+          {/* NOIR_ADMIN_CAFE_OVERVIEW_V22: section bisnis pusat tidak tampil untuk admin kafe */}
+          {data?.role !== "admin_cafe" && (
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5"><div><h2 className="font-bold text-slate-900">Performa per kafe</h2><p className="mt-1 text-xs text-slate-500">Ringkasan operasional dan omzet setiap lokasi</p></div><Link href="/cafes" className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600">Kelola kafe <ArrowUpRight size={15} /></Link></div>
+              <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Kafe</th><th className="px-4 py-3 text-center">Unit</th><th className="px-4 py-3 text-center">Rental</th><th className="px-4 py-3 text-center">Offline</th><th className="px-4 py-3 text-right">Omzet hari ini</th><th className="px-5 py-3 text-right">Atensi</th></tr></thead><tbody className="divide-y divide-slate-100">{shown.map((cafe) => <tr key={cafe.id} className="hover:bg-slate-50"><td className="px-5 py-4"><p className="font-semibold text-slate-900">{cafe.name}</p><p className="text-xs text-slate-500">{cafe.active ? "Aktif" : "Nonaktif"} · {cafe.on} ON / {cafe.off} OFF</p></td><td className="px-4 py-4 text-center">{cafe.units}</td><td className="px-4 py-4 text-center font-semibold">{cafe.rentals}</td><td className="px-4 py-4 text-center">{cafe.offline ? <span className="font-semibold text-amber-600">{cafe.offline}</span> : 0}</td><td className="px-4 py-4 text-right font-semibold">{money(cafe.revenue)}</td><td className="px-5 py-4 text-right">{data?.admin ? cafe.warnings + cafe.shutdown : "—"}</td></tr>)}{shown.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-slate-500">Belum ada data kafe. Tambahkan kafe dan hubungkan perangkat.</td></tr>}</tbody></table></div>
+            </section>
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Kesehatan operasional</h2><p className="mt-1 text-xs text-slate-500">Indikator langsung untuk lokasi terpilih</p><div className="mt-5 space-y-4"><StatusLine label="PlayBox ON" value={total.on} max={total.units} color="bg-emerald-500" /><StatusLine label="PlayBox OFF" value={total.off} max={total.units} color="bg-slate-400" /><StatusLine label="Offline" value={total.offline} max={total.units} color="bg-amber-500" /></div><div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-5"><SmallMetric title="Sesi selesai hari ini" value={String(total.completed)} /><SmallMetric title="Preparing aktif" value={data?.admin ? String(total.preparing) : "—"} /><SmallMetric title="Shutdown aktif" value={data?.admin ? String(total.shutdown) : "—"} /><SmallMetric title="Unbilled (30 log)" value={data?.admin ? String(total.noBilling) : "—"} /></div><Link href="/admin" className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-blue-600">Lihat monitoring risiko <ArrowUpRight size={15} /></Link></section>
           </div>
-        )}
-
-        {sessionActive && (
-          <div className="mt-4 flex items-center justify-between rounded-lg bg-blue-50 px-3 py-2.5">
-            <span className="text-xs font-medium text-blue-600">Billing</span>
-
-            <span className="text-sm font-bold text-blue-700">
-              Rp
-              {Number(device?.session?.totalPrice ?? 0).toLocaleString("id-ID")}
-            </span>
-          </div>
-        )}
-
-        <div className="mt-4 border-t border-slate-100 pt-4 text-right">
-          <span className="text-xs font-semibold text-blue-600 transition group-hover:text-blue-700">
-            Open Detail →
-          </span>
-        </div>
+          )}
+          {data && data.role !== "admin_cafe" && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-900">Kontribusi omzet hari ini</h2><p className="mt-1 text-xs text-slate-500">Omzet dari sesi COMPLETED yang dimulai hari ini; bukan laporan settlement kas</p></div><Link href="/analytics/daily" className="text-sm font-semibold text-blue-600">Analytics harian <ArrowUpRight size={15} className="inline" /></Link></div><div className="mt-5 space-y-4">{shown.filter((cafe) => cafe.revenue > 0).sort((a,b) => b.revenue - a.revenue).map((cafe) => <div key={cafe.id}><div className="mb-1.5 flex justify-between gap-3 text-sm"><span className="font-medium text-slate-700">{cafe.name}</span><span className="font-bold text-slate-900">{money(cafe.revenue)}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${(cafe.revenue / maxRevenue) * 100}%` }} /></div></div>)}{shown.every((cafe) => cafe.revenue <= 0) && <p className="text-sm text-slate-500">Belum ada sesi selesai dengan waktu mulai hari ini.</p>}</div></section>}
+          {data?.role !== "admin_cafe" && <div className="grid gap-4 sm:grid-cols-3"><QuickLink href="/realtime" title="Live PlayBox" description="Kontrol dan pantau setiap unit" /><QuickLink href="/analytics/7-days" title="Tren 7 hari" description="Analisis pertumbuhan pemakaian" /><QuickLink href="/reports/monthly" title="Laporan bulanan" description="Tinjau hasil bisnis lintas kafe" /></div>}
+          {data?.role !== "admin_cafe" && <p className="text-xs text-slate-500">Catatan: status unit berasal dari Tuya, sesi dari Firebase. Unit tanpa cafeId masuk kategori “Belum ditetapkan ke kafe”. Angka unbilled mengikuti maksimal 30 log yang disediakan endpoint alert, bukan total historis.</p>}
+        </>}
       </div>
-    </Link>
-  );
+    </main>
+  </div>;
 }
 
-/* =========================================================
-   MINI VALUE
-========================================================= */
-
-function MiniValue({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-lg bg-slate-50 p-3">
-      <div className="flex items-center gap-1.5 text-slate-400">
-        {icon}
-
-        <span className="text-[11px] font-medium">{label}</span>
-      </div>
-
-      <p className="mt-2 text-sm font-bold text-slate-800">{value}</p>
-    </div>
-  );
-}
-
-/* =========================================================
-   USAGE CHART - FIRESTORE REALTIME
-========================================================= */
-
-type SessionRealtimeRow = {
-  id: string;
-  deviceId: string;
-  status: "ACTIVE" | "COMPLETED";
-  startedAt: unknown;
-  endedAt: unknown;
-  totalMinutes: number;
-  totalPrice: number;
-};
-
-type UsageChartRow = {
-  day: string;
-  usageMinutes: number;
-  sessions: number;
-};
-
-function UsageChart() {
-  const [sessions, setSessions] = useState<SessionRealtimeRow[]>([]);
-  const [loadingChart, setLoadingChart] = useState(true);
-
-  useEffect(() => {
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setHours(0, 0, 0, 0);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-
-    const sessionsQuery = query(
-      collection(db, "sessions"),
-      where("startedAt", ">=", sevenDaysAgo),
-      orderBy("startedAt", "desc"),
-    );
-
-    const unsubscribe = onSnapshot(
-      sessionsQuery,
-      (snapshot) => {
-        const rows = snapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...(doc.data() as Omit<SessionRealtimeRow, "id">),
-        }));
-
-        setSessions(rows);
-        setLoadingChart(false);
-      },
-      (error) => {
-        console.error("USAGE CHART FIRESTORE ERROR:", error);
-        setLoadingChart(false);
-      },
-    );
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
-  const chartData = useMemo(() => {
-    const days: UsageChartRow[] = [];
-
-    for (let offset = 6; offset >= 0; offset -= 1) {
-      const date = new Date();
-      date.setHours(0, 0, 0, 0);
-      date.setDate(date.getDate() - offset);
-
-      days.push({
-        day: date.toLocaleDateString("id-ID", {
-          weekday: "short",
-        }),
-        usageMinutes: 0,
-        sessions: 0,
-      });
-    }
-
-    for (const session of sessions) {
-      const startedAtMs = timestampToMs(session.startedAt);
-
-      if (!startedAtMs) {
-        continue;
-      }
-
-      const startedAt = new Date(startedAtMs);
-      const diffDays = getCalendarDayDifference(startedAt, new Date());
-
-      if (diffDays < 0 || diffDays > 6) {
-        continue;
-      }
-
-      const index = 6 - diffDays;
-
-      days[index].usageMinutes += Math.max(
-        0,
-        Number(session.totalMinutes ?? 0),
-      );
-
-      days[index].sessions += 1;
-    }
-
-    return days;
-  }, [sessions]);
-
-  const totalMinutes = useMemo(
-    () => chartData.reduce((total, row) => total + row.usageMinutes, 0),
-    [chartData],
-  );
-
-  const totalSessions = useMemo(
-    () => chartData.reduce((total, row) => total + row.sessions, 0),
-    [chartData],
-  );
-
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Usage — 7 Hari
-          </h3>
-
-          <p className="mt-1 text-xs text-slate-500">
-            Realtime berdasarkan session Firebase
-          </p>
-        </div>
-
-        <div className="text-right">
-          <p className="text-lg font-bold text-slate-900">
-            {formatUsageMinutes(totalMinutes)}
-          </p>
-
-          <p className="text-[11px] text-slate-400">Total usage</p>
-        </div>
-      </div>
-
-      <div className="mt-5 h-[260px]">
-        {loadingChart ? (
-          <div className="flex h-full items-center justify-center text-sm text-slate-400">
-            Memuat data Firebase...
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData}>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
-
-              <XAxis
-                dataKey="day"
-                tickLine={false}
-                axisLine={false}
-                fontSize={12}
-              />
-
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                fontSize={12}
-                tickFormatter={(value) => `${value}m`}
-              />
-
-              <Tooltip
-                formatter={(value, name) => {
-                  if (name === "usageMinutes" || name === "Usage") {
-                    return [formatUsageMinutes(Number(value)), "Usage"];
-                  }
-
-                  return [String(value), String(name)];
-                }}
-                labelFormatter={(label) => `Hari ${label}`}
-              />
-
-              <Bar dataKey="usageMinutes" name="Usage" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
-        <div>
-          <p className="text-[11px] text-slate-400">Sessions 7 hari</p>
-
-          <p className="mt-1 text-sm font-bold text-slate-700">
-            {totalSessions}
-          </p>
-        </div>
-
-        <div>
-          <p className="text-[11px] text-slate-400">Hari ini</p>
-
-          <p className="mt-1 text-sm font-bold text-slate-700">
-            {formatUsageMinutes(chartData.at(-1)?.usageMinutes ?? 0)}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* =========================================================
-   RECENT ACTIVITY - FIRESTORE REALTIME
-========================================================= */
-
-function RecentActivity() {
-  const [sessions, setSessions] = useState<SessionRealtimeRow[]>([]);
-  const [loadingActivity, setLoadingActivity] = useState(true);
-
-  useEffect(() => {
-    const sessionsQuery = query(
-      collection(db, "sessions"),
-      orderBy("startedAt", "desc"),
-      limit(8),
-    );
-
-    const unsubscribe = onSnapshot(
-      sessionsQuery,
-      (snapshot) => {
-        const rows = snapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...(doc.data() as Omit<SessionRealtimeRow, "id">),
-        }));
-
-        setSessions(rows);
-        setLoadingActivity(false);
-      },
-      (error) => {
-        console.error("RECENT ACTIVITY FIRESTORE ERROR:", error);
-        setLoadingActivity(false);
-      },
-    );
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
-  const activeCount = useMemo(
-    () => sessions.filter((session) => session.status === "ACTIVE").length,
-    [sessions],
-  );
-
-  return (
-    <div className="h-full rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Recent Activity
-          </h3>
-
-          <p className="mt-1 text-xs text-slate-500">Live dari Firebase</p>
-        </div>
-
-        <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-600">
-          <Radio size={11} />
-          LIVE
-        </div>
-      </div>
-
-      <div className="px-5 py-3">
-        <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
-          <span className="text-xs text-slate-500">Active sessions</span>
-
-          <span className="text-xs font-bold text-slate-800">
-            {activeCount}
-          </span>
-        </div>
-      </div>
-
-      <div className="max-h-[310px] divide-y divide-slate-100 overflow-y-auto">
-        {loadingActivity ? (
-          <div className="p-6 text-center text-sm text-slate-400">
-            Memuat activity...
-          </div>
-        ) : sessions.length === 0 ? (
-          <div className="p-6 text-center text-sm text-slate-400">
-            Belum ada aktivitas session.
-          </div>
-        ) : (
-          sessions.map((session) => {
-            const active = session.status === "ACTIVE";
-            const startedAtMs = timestampToMs(session.startedAt);
-
-            return (
-              <div key={session.id} className="flex gap-3 px-5 py-4">
-                <div
-                  className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                    active
-                      ? "bg-emerald-50 text-emerald-600"
-                      : "bg-blue-50 text-blue-600"
-                  }`}
-                >
-                  {active ? <Gamepad2 size={17} /> : <CheckCircle2 size={17} />}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">
-                        {session.deviceId || "PlayBox"}
-                      </p>
-
-                      <p
-                        className={`mt-0.5 text-xs font-medium ${
-                          active ? "text-emerald-600" : "text-slate-500"
-                        }`}
-                      >
-                        {active ? "Rental sedang berjalan" : "Session selesai"}
-                      </p>
-                    </div>
-
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        active
-                          ? "bg-emerald-50 text-emerald-600"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
-                    >
-                      {session.status}
-                    </span>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                    <span className="flex items-center gap-1">
-                      <Clock3 size={11} />
-                      {formatUsageMinutes(session.totalMinutes)}
-                    </span>
-
-                    <span>
-                      Rp
-                      {Number(session.totalPrice ?? 0).toLocaleString("id-ID")}
-                    </span>
-
-                    <span>
-                      {startedAtMs ? formatRelativeTime(startedAtMs) : "-"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* =========================================================
-   FIRESTORE TIMESTAMP HELPERS
-========================================================= */
-
-function timestampToMs(value: unknown): number | null {
-  if (!value) {
-    return null;
-  }
-
-  if (value instanceof Date) {
-    return value.getTime();
-  }
-
-  if (typeof value === "string" || typeof value === "number") {
-    const ms = new Date(value).getTime();
-
-    return Number.isFinite(ms) ? ms : null;
-  }
-
-  if (typeof value === "object") {
-    const timestamp = value as {
-      toDate?: () => Date;
-      seconds?: number;
-      _seconds?: number;
-    };
-
-    if (typeof timestamp.toDate === "function") {
-      return timestamp.toDate().getTime();
-    }
-
-    const seconds = timestamp.seconds ?? timestamp._seconds;
-
-    if (typeof seconds === "number") {
-      return seconds * 1000;
-    }
-  }
-
-  return null;
-}
-
-function getCalendarDayDifference(from: Date, to: Date) {
-  const fromDay = new Date(from);
-  fromDay.setHours(0, 0, 0, 0);
-
-  const toDay = new Date(to);
-  toDay.setHours(0, 0, 0, 0);
-
-  return Math.round((toDay.getTime() - fromDay.getTime()) / 86_400_000);
-}
-
-function formatUsageMinutes(minutes: number) {
-  const safeMinutes = Math.max(0, Math.round(Number(minutes) || 0));
-
-  const hours = Math.floor(safeMinutes / 60);
-  const remainingMinutes = safeMinutes % 60;
-
-  if (hours <= 0) {
-    return `${remainingMinutes}m`;
-  }
-
-  if (remainingMinutes <= 0) {
-    return `${hours}h`;
-  }
-
-  return `${hours}h ${remainingMinutes}m`;
-}
-
-function formatRelativeTime(timestampMs: number) {
-  const diff = Date.now() - timestampMs;
-  const seconds = Math.floor(diff / 1000);
-
-  if (seconds < 60) {
-    return "baru saja";
-  }
-
-  const minutes = Math.floor(seconds / 60);
-
-  if (minutes < 60) {
-    return `${minutes} menit lalu`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours} jam lalu`;
-  }
-
-  const days = Math.floor(hours / 24);
-
-  return `${days} hari lalu`;
-}
-
-/* =========================================================
-   FIREBASE COUNTDOWN
-========================================================= */
-
-function calculateSessionCountdown(session: ActiveSession | null) {
-  if (!session || session.status !== "ACTIVE" || !session.startedAt) {
-    return 0;
-  }
-
-  const startedAtMs = new Date(session.startedAt).getTime();
-
-  if (!Number.isFinite(startedAtMs)) {
-    return 0;
-  }
-
-  const totalSeconds = Math.max(0, Number(session.totalMinutes || 0) * 60);
-
-  const endAtMs = startedAtMs + totalSeconds * 1000;
-
-  const remainingSeconds = Math.ceil((endAtMs - Date.now()) / 1000);
-
-  return Math.max(0, remainingSeconds);
-}
-
-/* =========================================================
-   FORMAT COUNTDOWN
-========================================================= */
-
-function formatCountdown(totalSeconds: number) {
-  const safeSeconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
-
-  const hours = Math.floor(safeSeconds / 3600);
-
-  const minutes = Math.floor((safeSeconds % 3600) / 60);
-
-  const seconds = safeSeconds % 60;
-
-  return [
-    hours.toString().padStart(2, "0"),
-    minutes.toString().padStart(2, "0"),
-    seconds.toString().padStart(2, "0"),
-  ].join(":");
-}
-
-/* =========================================================
-   FORMAT NUMBER
-========================================================= */
-
-function formatNumber(value: number) {
-  return Number(value || 0).toLocaleString("id-ID", {
-    maximumFractionDigits: 2,
-  });
-}
-
-/* =========================================================
-   FORMAT VOLTAGE
-========================================================= */
-
-function formatVoltage(value: number) {
-  return (Number(value || 0) / 10).toLocaleString("id-ID", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
-}
+function Metric({ title, value, detail, icon, warning = false }: { title: string; value: string; detail: string; icon: React.ReactNode; warning?: boolean }) { return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2 text-slate-500"><span className="text-xs font-semibold">{title}</span><span className={warning ? "text-amber-600" : "text-blue-600"}>{icon}</span></div><div className="mt-3 break-words text-2xl font-bold tracking-tight text-slate-900">{value}</div><p className="mt-1 text-[11px] leading-4 text-slate-500">{detail}</p></div>; }
+function SmallMetric({ title, value }: { title: string; value: string }) { return <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{title}</p><p className="mt-1 text-xl font-bold text-slate-900">{value}</p></div>; }
+function StatusLine({ label, value, max, color }: { label: string; value: number; max: number; color: string }) { return <div><div className="mb-1.5 flex justify-between text-sm"><span className="text-slate-600">{label}</span><span className="font-semibold text-slate-900">{value} / {max}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${color}`} style={{ width: `${max ? (value / max) * 100 : 0}%` }} /></div></div>; }
+function QuickLink({ href, title, description }: { href: string; title: string; description: string }) { return <Link href={href} className="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-blue-300"><div><h3 className="font-bold text-slate-900">{title}</h3><p className="mt-1 text-xs text-slate-500">{description}</p></div><ArrowUpRight className="text-blue-600 transition group-hover:translate-x-0.5" size={20} /></Link>; }

@@ -26,7 +26,7 @@ export async function GET(
     const userCafeId =
       typeof user.profile.cafeId === "string" ? user.profile.cafeId.trim() : null;
 
-    if (user.profile.role === "operational" && (!userCafeId || cafeId !== userCafeId)) {
+    if (user.profile.role !== "admin" && (!userCafeId || cafeId !== userCafeId)) {
       return Response.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 

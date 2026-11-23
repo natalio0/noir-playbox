@@ -47,18 +47,11 @@ for (const rawLine of envText.split(/\r?\n/)) {
 
 const USERS = [
   {
-    email: "admin@noirplaybox.com",
-    passwordEnv: "ADMIN_SEED_PASSWORD",
-    name: "Admin Noir Playbox",
-    role: "admin",
-    cafeId: null,
-  },
-  {
-    email: "operational@blacklounge.com",
-    passwordEnv: "OPERATIONAL_SEED_PASSWORD",
-    name: "Operational Black Lounge",
+    email: "tes@gmail.com",
+    passwordEnv: "TES_SEED_PASSWORD",
+    name: "Tes Noir Playbox",
     role: "operational",
-    cafeId: "black-lounge",
+    cafeId: null,
   },
 ];
 
@@ -69,9 +62,7 @@ const USERS = [
 const credentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
 
 if (!credentialsPath) {
-  console.error(
-    "❌ GOOGLE_APPLICATION_CREDENTIALS belum ada di .env.local",
-  );
+  console.error("❌ GOOGLE_APPLICATION_CREDENTIALS belum ada di .env.local");
   process.exit(1);
 }
 
@@ -108,9 +99,7 @@ async function createOrUpdateUser(config) {
   const password = process.env[config.passwordEnv];
 
   if (!password) {
-    throw new Error(
-      `${config.passwordEnv} belum ada di .env.local`,
-    );
+    throw new Error(`${config.passwordEnv} belum ada di .env.local`);
   }
 
   let userRecord;
@@ -141,22 +130,19 @@ async function createOrUpdateUser(config) {
     console.log(`✅ Auth created: ${config.email}`);
   }
 
-  await db
-    .collection("users")
-    .doc(userRecord.uid)
-    .set(
-      {
-        name: config.name,
-        email: config.email,
-        role: config.role,
-        cafeId: config.cafeId,
-        authUid: userRecord.uid,
-        updatedAt: FieldValue.serverTimestamp(),
-      },
-      {
-        merge: true,
-      },
-    );
+  await db.collection("users").doc(userRecord.uid).set(
+    {
+      name: config.name,
+      email: config.email,
+      role: config.role,
+      cafeId: config.cafeId,
+      authUid: userRecord.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    {
+      merge: true,
+    },
+  );
 
   console.log(`✅ Firestore profile: users/${userRecord.uid}`);
 

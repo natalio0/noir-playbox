@@ -24,3 +24,207 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* NOIR_STYLE_V11_BEGIN */
+/* Dashboard-only alignment to the original Noir Playbox slate/blue UI.
+   Kept out of print output: partner settlement A4 stays formal. */
+@media screen {
+  .noir-ui-original-v11 {
+    --noir-border: #e2e8f0;
+    --noir-blue: #2563eb;
+    --noir-muted: #64748b;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+  /* Consistent heading hierarchy; no change to the shared header/sidebar. */
+  .noir-ui-original-v11 main h1 {
+    color: #0f172a;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+  .noir-ui-original-v11 main h2 { color: #0f172a; font-weight: 650; }
+  /* Plain original-style white cards with slate border and subtle shadow. */
+  .noir-ui-original-v11 main .bg-white.rounded-2xl,
+  .noir-ui-original-v11 main .bg-white.rounded-xl {
+    border-color: var(--noir-border);
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  }
+  /* Shared accessible focus states on interactive controls. */
+  .noir-ui-original-v11 main :is(input,select,textarea) {
+    border-color: #cbd5e1;
+    border-radius: 0.5rem;
+    background-color: #fff;
+    color: #1e293b;
+    min-height: 2.5rem;
+  }
+  .noir-ui-original-v11 main :is(input,select,textarea):focus-visible,
+  .noir-ui-original-v11 main button:focus-visible,
+  .noir-ui-original-v11 main a:focus-visible {
+    outline: 2px solid var(--noir-blue);
+    outline-offset: 2px;
+  }
+  .noir-ui-original-v11 main :is(input,select,textarea):disabled {
+    background-color: #f1f5f9;
+    color: #94a3b8;
+  }
+  /* Original Noir tables: quiet slate heading and light row separators. */
+  .noir-ui-original-v11 main table { border-collapse: separate; border-spacing: 0; }
+  .noir-ui-original-v11 main thead { background-color: #f8fafc; color: #64748b; }
+  .noir-ui-original-v11 main thead th { font-size: 0.75rem; font-weight: 650; }
+  .noir-ui-original-v11 main tbody tr { border-color: #f1f5f9; }
+  .noir-ui-original-v11 main tbody tr:hover { background-color: #f8fafc; }
+  .noir-ui-original-v11 main button:not(:disabled) { transition: background-color .15s, border-color .15s, box-shadow .15s; }
+  .noir-ui-original-v11 main button:disabled { cursor: not-allowed; opacity: .6; }
+  /* Scoped accent for new account page, consistent with original icon cards. */
+  .noir-ui-original-v11 main .noir-page-eyebrow {
+    color: #2563eb;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+}
+/* NOIR_STYLE_V11_END */
+
+/* NOIR_VISUAL_V12_START */
+/* NOIR original design language: cool slate, white surfaces, blue actions. */
+@media screen {
+  .noir-visual-v12 {
+    --noir-ink: #0f172a;
+    --noir-muted: #64748b;
+    --noir-border: #e2e8f0;
+    --noir-blue: #2563eb;
+    background: #f8fafc;
+    color: var(--noir-ink);
+  }
+  .noir-visual-v12 main > div:last-child { max-width: 1700px; margin-inline: auto; }
+  .noir-visual-v12 main h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.025em; color: #0f172a; }
+  .noir-visual-v12 main h2 { color: #0f172a; letter-spacing: -0.012em; }
+  /* Cards share the exact plain-white/border/slight-shadow treatment of the original Cafes page. */
+  .noir-visual-v12 main :is(.rounded-2xl,.rounded-xl).bg-white { border-radius: .75rem; }
+  .noir-visual-v12 main :is(.rounded-2xl,.rounded-xl).bg-white.border,
+  .noir-visual-v12 main :is(.rounded-2xl,.rounded-xl).bg-white.border-slate-200 { border-color: #e2e8f0; box-shadow: 0 1px 2px rgb(15 23 42 / .05); }
+  .noir-visual-v12 main :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+    min-height: 40px; border-radius: .5rem; color: #1e293b;
+  }
+  .noir-visual-v12 main :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus-visible,
+  .noir-visual-v12 main :is(button,a):focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+  .noir-visual-v12 main button { transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease; }
+  .noir-visual-v12 main button:disabled { opacity: .55; cursor: not-allowed; }
+  .noir-visual-v12 main table { border-collapse: separate; border-spacing: 0; }
+  .noir-visual-v12 main thead { background: #f8fafc; }
+  .noir-visual-v12 main thead th { color: #64748b; font-weight: 600; font-size: .75rem; }
+  .noir-visual-v12 main tbody tr { border-color: #f1f5f9; }
+  .noir-visual-v12 main tbody tr:hover { background-color: #f8fafc; }
+  /* Scroll large multi-cafe tables horizontally on small screens without changing table data. */
+  .noir-visual-v12 main .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+  /* Account Management was introduced with black CTAs and unstyled borders; normalize to Noir blue/slate. */
+  .noir-visual-v12 main .noir-v12-primary { background: #2563eb; color: white; font-weight: 600; }
+  .noir-visual-v12 main .noir-v12-primary:hover { background: #1d4ed8; }
+  .noir-visual-v12 main .noir-v12-secondary { background: white; border: 1px solid #cbd5e1; color: #334155; }
+  .noir-visual-v12 main .noir-v12-secondary:hover { background: #f8fafc; }
+}
+/* NOIR_VISUAL_V12_END */
+
+/* NOIR_UNIFIED_V14_START */
+/* Unified visual language based on the original NOIR slate/blue dashboard.
+   Scope: screen-only, selected application pages. No PDF/print modifications. */
+@media screen {
+  .noir-unified-v14 {
+    --noir-surface: #fff;
+    --noir-canvas: #f8fafc;
+    --noir-text: #0f172a;
+    --noir-muted: #64748b;
+    --noir-line: #e2e8f0;
+    --noir-accent: #2563eb;
+    --noir-radius: 12px;
+    background-color: var(--noir-canvas);
+    color: var(--noir-text);
+  }
+  /* Content rhythm: the same width, padding and sectional spacing everywhere. */
+  .noir-unified-v14 > main > :is(div,section):not(:first-child),
+  .noir-unified-v14 > div > main > :is(div,section):not(:first-child) {
+    max-width: 1440px;
+    margin-inline: auto;
+  }
+  .noir-unified-v14 main > div:has(> h1),
+  .noir-unified-v14 main > div:has(> div > h1) { color: var(--noir-text); }
+  .noir-unified-v14 main h1 {
+    font-size: clamp(1.45rem, 1.1rem + 0.7vw, 1.8rem);
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: #0f172a;
+  }
+  .noir-unified-v14 main h2 {
+    font-size: 1rem;
+    line-height: 1.45;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+    color: #0f172a;
+  }
+  .noir-unified-v14 main p { line-height: 1.55; }
+  /* Panels: consistent clean NOIR cards regardless of creator/patch. */
+  .noir-unified-v14 main :is(section,article,div).bg-white:is(.rounded-lg,.rounded-xl,.rounded-2xl,.rounded-3xl):is(.border,.border-slate-200,.border-slate-100) {
+    border-color: var(--noir-line);
+    border-radius: var(--noir-radius);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.045);
+  }
+  .noir-unified-v14 main :is(.rounded-2xl,.rounded-3xl).bg-white { border-radius: var(--noir-radius); }
+  .noir-unified-v14 main :is(.shadow-lg,.shadow-xl).bg-white { box-shadow: 0 1px 3px rgb(15 23 42 / .08); }
+  /* Inputs share height, border, focus ring, and label rhythm. */
+  .noir-unified-v14 main :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    min-height: 40px;
+    background-color: #fff;
+    color: #1e293b;
+    font-size: .875rem;
+  }
+  .noir-unified-v14 main :is(input,select,textarea):focus-visible {
+    outline: 2px solid var(--noir-accent);
+    outline-offset: 2px;
+    border-color: var(--noir-accent);
+  }
+  .noir-unified-v14 main :is(input,select,textarea)::placeholder { color: #94a3b8; }
+  .noir-unified-v14 main label { color: #475569; }
+  /* Buttons: blue primary, outlined neutral secondary, and safe semantic exceptions. */
+  .noir-unified-v14 main button {
+    border-radius: 8px;
+    min-height: 36px;
+    transition: background-color .15s ease,border-color .15s ease,box-shadow .15s ease;
+  }
+  .noir-unified-v14 main button:focus-visible,
+  .noir-unified-v14 main a:focus-visible {
+    outline: 2px solid var(--noir-accent);
+    outline-offset: 2px;
+  }
+  .noir-unified-v14 main button:disabled { cursor: not-allowed; opacity: .55; }
+  .noir-unified-v14 main button:is(.bg-slate-900,.bg-black):not(.bg-red-600):not(.bg-rose-600) {
+    background-color: var(--noir-accent);
+    color: #fff;
+  }
+  .noir-unified-v14 main button:is(.bg-slate-900,.bg-black):hover:not(:disabled) { background-color: #1d4ed8; }
+  .noir-unified-v14 main button:is(.bg-blue-600,.bg-blue-700):hover:not(:disabled) { background-color: #1d4ed8; }
+  /* Tables: identical header/row density across café, session and account pages. */
+  .noir-unified-v14 main table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  .noir-unified-v14 main thead { background-color: #f8fafc; }
+  .noir-unified-v14 main th {
+    color: #64748b;
+    font-weight: 650;
+    font-size: .75rem;
+    line-height: 1.4;
+    text-align: left;
+    vertical-align: middle;
+  }
+  .noir-unified-v14 main td { color: #334155; vertical-align: middle; }
+  .noir-unified-v14 main tbody tr { border-color: #f1f5f9; }
+  .noir-unified-v14 main tbody tr:hover { background-color: #f8fafc; }
+  .noir-unified-v14 main .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+  /* Keep the orange/red/green operational meanings; no forced recoloring of alerts. */
+  .noir-unified-v14 main :is(.bg-red-50,.bg-amber-50,.bg-yellow-50,.bg-emerald-50) { box-shadow: none; }
+}
+/* NOIR_UNIFIED_V14_END */
+

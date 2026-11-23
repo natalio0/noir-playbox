@@ -65,7 +65,7 @@ async function signedRequest<T>(
     cache: "no-store",
   });
 
-  const json = (await response.json()) as any;
+  const json = (await response.json()) as T & { success?: boolean; msg?: string; error?: string };
   if (!response.ok || json?.success === false) {
     throw new Error(json?.msg || json?.error || `Tuya HTTP ${response.status}`);
   }
@@ -73,7 +73,7 @@ async function signedRequest<T>(
 }
 
 async function getAccessToken() {
-  const response = await signedRequest<any>("GET", "/v1.0/token?grant_type=1");
+  const response = await signedRequest<{ result?: { access_token?: string } }>("GET", "/v1.0/token?grant_type=1");
   const token = response?.result?.access_token;
   if (!token) throw new Error("Tuya access token tidak tersedia.");
   return token as string;
@@ -100,7 +100,7 @@ export async function getTuyaDeviceDetail(
   let lastError: unknown;
   for (const path of paths) {
     try {
-      const response = await signedRequest<any>("GET", path, token);
+      const response = await signedRequest<{ result?: TuyaDeviceDetail }>("GET", path, token);
       const detail = response?.result;
       if (detail?.id && detail?.local_key) return detail as TuyaDeviceDetail;
       lastError = new Error(

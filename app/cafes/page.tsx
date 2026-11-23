@@ -118,7 +118,7 @@ export default function CafesPage() {
   }, [load]);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 noir-unified-v14 noir-visual-v12 noir-ui-original-v11">
       <Sidebar
         collapsed={collapsed}
         onToggle={() =>

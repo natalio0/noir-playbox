@@ -61,7 +61,7 @@ export async function GET(request: Request) {
 
     let runtimeQuery: FirebaseFirestore.Query = adminDb.collection("device_runtime");
 
-    if (user.profile.role === "operational") {
+    if (user.profile.role !== "admin") {
       if (!profileCafeId) {
         return Response.json({
           success: true,

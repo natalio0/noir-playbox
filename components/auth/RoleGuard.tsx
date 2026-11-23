@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { useAuth } from "@/components/providers/AuthProvider";
 
-const OPERATIONAL_ALLOWED_ROUTES = ["/", "/realtime", "/settings"];
+const OPERATIONAL_ALLOWED_ROUTES = ["/", "/realtime", "/settings", "/analytics"]; // NOIR_ANALYTICS_NAV_V19
 
 function isOperationalAllowed(pathname: string) {
   return OPERATIONAL_ALLOWED_ROUTES.some((route) => {
@@ -89,6 +89,15 @@ export default function RoleGuard({ children }: { children: React.ReactNode }) {
     if (role === "admin") {
       return;
     }
+
+    if (role === "admin_cafe") {
+      const allowed = ["/", "/realtime", "/analytics", "/history", "/accounts", "/settings"];
+      if (!allowed.some(route => route === "/" ? pathname === "/" : pathname === route || pathname.startsWith(`${route}/`))) {
+        router.replace("/realtime");
+      }
+      return;
+    }
+
 
     /*
      * ===============================================
