@@ -48,7 +48,7 @@ export async function PATCH(
   const trace = createPerfTrace("api.sessions.complete");
 
   try {
-    const user = await trace.measure("auth", () => requireUserFromRequest(request));
+    const user = await trace.measure("auth", () => requireUserFromRequest(request, true));
     const { sessionId } = await trace.measure("params", () => context.params);
     const body = await trace.measure("requestJson", () =>
       request.json().catch(() => ({})),

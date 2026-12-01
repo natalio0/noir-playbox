@@ -53,7 +53,7 @@ export function invalidateDashboardUserCache() {
   verifiedUserCache.clear();
 }
 
-export async function requireUserFromRequest(request: Request): Promise<DashboardUser> {
+export async function requireUserFromRequest(request: Request, allowAndroidOperator: boolean = false): Promise<DashboardUser> {
   const authorization = request.headers.get("authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
@@ -67,7 +67,13 @@ export async function requireUserFromRequest(request: Request): Promise<Dashboar
   }
 
   const now = Date.now();
-  const cacheKey = tokenCacheKey(token);
+  // NOIR_ANDROID_AUTH_V3
+  const accessScope = allowAndroidOperator
+    ? "shared-operation"
+    : "web-only";
+
+  const cacheKey =
+    `${accessScope}:${tokenCacheKey(token)}`;
   const cached = verifiedUserCache.get(cacheKey);
 
   if (cached && cached.expiresAt > now) {
@@ -91,7 +97,39 @@ export async function requireUserFromRequest(request: Request): Promise<Dashboar
     throw new Error("UNAUTHORIZED");
   }
 
-  if (data.active === false || (data.platformAccess && !["web", "both"].includes(String(data.platformAccess)))) throw new Error("UNAUTHORIZED");
+  const platform = String(
+    data.platformAccess || ""
+  ).trim();
+
+  const hasCafeId =
+    typeof data.cafeId === "string" &&
+    data.cafeId.trim().length > 0;
+
+  const androidOperatorAllowed =
+    allowAndroidOperator &&
+    data.role === "operational" &&
+    platform === "android" &&
+    hasCafeId;
+
+  const webAllowed =
+    !platform ||
+    platform === "web" ||
+    platform === "both";
+
+  if (data.active === false) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  if (!webAllowed && !androidOperatorAllowed) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  if (
+    data.role === "operational" &&
+    !hasCafeId
+  ) {
+    throw new Error("UNAUTHORIZED");
+  }
 
   const profile: DashboardUserProfile = {
     ...data,

@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const trace = createPerfTrace("api.tuya.control");
 
   try {
-    const user = await trace.measure("auth", () => requireUserFromRequest(request));
+    const user = await trace.measure("auth", () => requireUserFromRequest(request, true));
     const body = await trace.measure("requestJson", () => request.json());
 
     const deviceId = String(body.deviceId ?? "").trim().toUpperCase();

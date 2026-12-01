@@ -15,7 +15,7 @@ export async function GET(
 ) {
   try {
     const user =
-      await requireUserFromRequest(request);
+      await requireUserFromRequest(request, true);
 
     const { deviceId } = await context.params;
 

@@ -8,7 +8,7 @@ import { deviceRuntimeRef, parseDeviceRuntime } from "@/lib/device-runtime";
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUserFromRequest(request);
+    const user = await requireUserFromRequest(request, true);
     const { searchParams } = new URL(request.url);
     const deviceId = String(searchParams.get("deviceId") ?? "")
       .trim()

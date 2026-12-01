@@ -12,7 +12,7 @@ export async function GET(
   context: { params: Promise<{ orderId: string }> },
 ) {
   try {
-    const user = await requireUserFromRequest(request);
+    const user = await requireUserFromRequest(request, true);
     const { orderId } = await context.params;
     const ref = adminDb.collection("payment_orders").doc(orderId);
     const snapshot = await ref.get();

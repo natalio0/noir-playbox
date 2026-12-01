@@ -50,7 +50,7 @@ function serializeRuntime(
  */
 export async function GET(request: Request) {
   try {
-    const user = await requireUserFromRequest(request);
+    const user = await requireUserFromRequest(request, true);
     const url = new URL(request.url);
     const includeRegistry = url.searchParams.get("includeRegistry") === "1";
 

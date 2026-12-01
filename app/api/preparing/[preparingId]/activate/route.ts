@@ -10,7 +10,7 @@ export async function PATCH(
   context: { params: Promise<{ preparingId: string }> },
 ) {
   try {
-    const user = await requireUserFromRequest(request);
+    const user = await requireUserFromRequest(request, true);
     const { preparingId } = await context.params;
     const body = await request.json();
     const billingSessionId = String(body.billingSessionId ?? "").trim();

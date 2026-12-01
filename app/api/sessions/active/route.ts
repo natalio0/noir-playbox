@@ -37,7 +37,7 @@ async function readPackages(sessionRef: FirebaseFirestore.DocumentReference) {
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireUserFromRequest(request);
+    const user = await requireUserFromRequest(request, true);
     const { searchParams } = new URL(request.url);
     const deviceId = String(searchParams.get("deviceId") ?? "").trim().toUpperCase();
     const includePackages = searchParams.get("includePackages") === "1";

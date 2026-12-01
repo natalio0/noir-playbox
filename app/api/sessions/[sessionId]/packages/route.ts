@@ -16,7 +16,7 @@ export async function POST(
   const trace = createPerfTrace("api.sessions.addPackage");
 
   try {
-    const user = await trace.measure("auth", () => requireUserFromRequest(request));
+    const user = await trace.measure("auth", () => requireUserFromRequest(request, true));
     const { sessionId } = await trace.measure("params", () => context.params);
 
     if (!sessionId) {

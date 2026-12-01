@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const user = await requireUserFromRequest(request);
+    const user = await requireUserFromRequest(request, true);
     const body = (await request.json()) as { packageId?: unknown };
     const packageId = typeof body.packageId === "string" ? body.packageId : "";
     const rentalPackage = getPaymentPackage(packageId);
